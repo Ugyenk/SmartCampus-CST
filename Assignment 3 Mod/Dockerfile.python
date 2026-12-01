@@ -1,0 +1,30 @@
+# The two Python services. Separate image because the dependency set is
+# entirely different from the Node one — nothing is gained by forcing both
+# runtimes into a single image.
+#
+#   docker build -f Dockerfile.python -t smartcampus/python .
+
+FROM python:3.13-slim
+
+WORKDIR /app
+
+COPY services-python/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY services-python ./services-python
+
+RUN useradd --create-home app && chown -R app:app /app
+USER app
+
+ENV HOST=0.0.0.0 \
+    MODULE=utilities_metering \
+    PORT=8086
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD python -c "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/health').status==200 else 1)"
+
+# MODULE selects which of the two services this container runs. uvicorn is run
+# from inside services-python because "services-python" contains a hyphen and
+# so is not importable as a Python package name.
+WORKDIR /app/services-python
+CMD ["sh", "-c", "python -m uvicorn ${MODULE}.main:app --host ${HOST} --port ${PORT}"]

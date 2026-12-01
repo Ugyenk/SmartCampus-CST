@@ -1,0 +1,63 @@
+# OpenFaaS deployment descriptor.
+#
+#   faas-cli deploy -f functions/stack.yml
+#
+# Two of the four are triggered by a schedule and two by an event. The
+# annotations below are what the OpenFaaS cron-connector and the RabbitMQ
+# connector read to wire them up.
+
+version: 1.0
+provider:
+  name: openfaas
+  gateway: http://127.0.0.1:8081
+
+functions:
+  overdue-sweep:
+    lang: node20
+    handler: ./overdue-sweep
+    image: smartcampus/overdue-sweep:1.0.0
+    annotations:
+      topic: cron-function
+      schedule: '0 * * * *' # hourly, on the hour
+    environment:
+      WORK_ORDERS_URL: http://work-orders:8084
+      LIBRARY_URL: http://library-loans:8094
+
+  image-compress:
+    lang: node20
+    handler: ./image-compress
+    image: smartcampus/image-compress:1.0.0
+    annotations:
+      topic: media.uploaded
+    environment:
+      MEDIA_URL: http://media:8087
+      MAX_EDGE: 1280
+      JPEG_QUALITY: 72
+    # The burst case: forty photos in ten minutes after a power cut, then
+    # nothing for an hour.
+    limits:
+      memory: 512Mi
+    scale:
+      min: 0
+      max: 10
+
+  attendance-alert:
+    lang: node20
+    handler: ./attendance-alert
+    image: smartcampus/attendance-alert:1.0.0
+    annotations:
+      topic: attendance.below_threshold
+    environment:
+      NOTIFICATION_URL: http://notification:8082
+      PROFILE_URL: http://student-profile:8088
+
+  weekly-digest:
+    lang: node20
+    handler: ./weekly-digest
+    image: smartcampus/weekly-digest:1.0.0
+    annotations:
+      topic: cron-function
+      schedule: '0 6 * * 1' # Monday, 06:00
+    environment:
+      ANALYTICS_URL: http://analytics:8096
+      NOTIFICATION_URL: http://notification:8082

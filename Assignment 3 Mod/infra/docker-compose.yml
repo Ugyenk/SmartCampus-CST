@@ -1,0 +1,170 @@
+# SmartCampus CST — production deployment on one server.
+#
+#   cp .env.example .env        # then set every secret in .env
+#   docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+#   docker compose -f infra/docker-compose.yml ps     # 20 services + postgres, all healthy
+#
+# What runs: 20 application services (18 Node, 2 Python) and one PostgreSQL.
+# Seventeen services each own one database inside that PostgreSQL; the
+# registry, config server and gateway hold only ephemeral state (leases,
+# rate-limit windows) and need none.
+#
+# Only the gateway is published. Every other service — and the database — is
+# reachable only on the internal network, so the gateway really is the single
+# entrance and authentication cannot be bypassed.
+#
+# Events travel through the registry's built-in bus (at-least-once, with
+# retries); every consumer is idempotent. See docs/deployment.md.
+
+name: smartcampus
+
+# One image for all eighteen Node services: the registry builds it, everyone
+# else reuses it (eighteen parallel builds of the same tag would collide).
+x-node: &node
+  image: smartcampus/node:latest
+  pull_policy: never
+  restart: unless-stopped
+  networks: [internal]
+  depends_on:
+    postgres: { condition: service_healthy }
+    service-registry: { condition: service_healthy }
+
+x-env: &env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  STORE_MODE: postgres
+  REGISTRY_URL: http://service-registry:8761
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-db: &db
+  SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?set SERVICE_DB_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_USER: smartcampus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?set SERVICE_DB_PASSWORD in .env}
+    volumes:
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U smartcampus -d postgres']
+      interval: 5s
+      retries: 30
+
+  # ---------------- platform ----------------
+  service-registry:
+    <<: *node
+    build: { context: .., dockerfile: Dockerfile }
+    pull_policy: build
+    depends_on: []
+    environment: { <<: *env, SERVICE: service-registry, PORT: 8761, ADVERTISE_HOST: service-registry, STORE_MODE: memory }
+  config-server:
+    <<: *node
+    environment: { <<: *env, SERVICE: config-server, PORT: 8762, ADVERTISE_HOST: config-server, STORE_MODE: memory }
+  api-gateway:
+    <<: *node
+    environment: { <<: *env, SERVICE: api-gateway, PORT: 8080, ADVERTISE_HOST: api-gateway, STORE_MODE: memory, TRUST_PROXY: '${TRUST_PROXY:-}' }
+    ports: ['${PUBLIC_PORT:-8080}:8080']     # the ONLY published port
+  auth:
+    <<: *node
+    environment:
+      <<: *env
+      SERVICE: auth
+      PORT: 8081
+      ADVERTISE_HOST: auth
+      DATABASE_URL: postgres://auth_svc:${SERVICE_DB_PASSWORD}@postgres:5432/auth
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+  notification:
+    <<: *node
+    environment: { <<: *env, SERVICE: notification, PORT: 8082, ADVERTISE_HOST: notification, DATABASE_URL: 'postgres://notification_svc:${SERVICE_DB_PASSWORD}@postgres:5432/notification' }
+
+  # ---------------- facilities ----------------
+  fault-reporting:
+    <<: *node
+    environment: { <<: *env, SERVICE: fault-reporting, PORT: 8083, ADVERTISE_HOST: fault-reporting, DATABASE_URL: 'postgres://fault_reporting_svc:${SERVICE_DB_PASSWORD}@postgres:5432/fault_reporting' }
+  work-orders:
+    <<: *node
+    environment: { <<: *env, SERVICE: work-orders, PORT: 8084, ADVERTISE_HOST: work-orders, DATABASE_URL: 'postgres://work_orders_svc:${SERVICE_DB_PASSWORD}@postgres:5432/work_orders' }
+  asset-registry:
+    <<: *node
+    environment: { <<: *env, SERVICE: asset-registry, PORT: 8085, ADVERTISE_HOST: asset-registry, DATABASE_URL: 'postgres://asset_registry_svc:${SERVICE_DB_PASSWORD}@postgres:5432/asset_registry' }
+  utilities-metering:
+    build: { context: .., dockerfile: Dockerfile.python }
+    image: smartcampus/python:latest
+    pull_policy: build
+    restart: unless-stopped
+    networks: [internal]
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+    environment:
+      <<: *env
+      MODULE: utilities_metering
+      PORT: 8086
+      ADVERTISE_HOST: utilities-metering
+      DATABASE_URL: postgres://utilities_metering_svc:${SERVICE_DB_PASSWORD}@postgres:5432/utilities_metering
+  media:
+    <<: *node
+    environment: { <<: *env, SERVICE: media, PORT: 8087, ADVERTISE_HOST: media, DATABASE_URL: 'postgres://media_svc:${SERVICE_DB_PASSWORD}@postgres:5432/media' }
+
+  # ---------------- academic ----------------
+  student-profile:
+    <<: *node
+    environment: { <<: *env, SERVICE: student-profile, PORT: 8088, ADVERTISE_HOST: student-profile, DATABASE_URL: 'postgres://student_profile_svc:${SERVICE_DB_PASSWORD}@postgres:5432/student_profile' }
+  module-catalogue:
+    <<: *node
+    environment: { <<: *env, SERVICE: module-catalogue, PORT: 8089, ADVERTISE_HOST: module-catalogue, DATABASE_URL: 'postgres://module_catalogue_svc:${SERVICE_DB_PASSWORD}@postgres:5432/module_catalogue' }
+  enrolment:
+    <<: *node
+    environment: { <<: *env, SERVICE: enrolment, PORT: 8090, ADVERTISE_HOST: enrolment, DATABASE_URL: 'postgres://enrolment_svc:${SERVICE_DB_PASSWORD}@postgres:5432/enrolment' }
+  attendance:
+    <<: *node
+    environment: { <<: *env, SERVICE: attendance, PORT: 8091, ADVERTISE_HOST: attendance, DATABASE_URL: 'postgres://attendance_svc:${SERVICE_DB_PASSWORD}@postgres:5432/attendance' }
+
+  # ---------------- campus life ----------------
+  hostel-allocation:
+    <<: *node
+    environment: { <<: *env, SERVICE: hostel-allocation, PORT: 8092, ADVERTISE_HOST: hostel-allocation, DATABASE_URL: 'postgres://hostel_allocation_svc:${SERVICE_DB_PASSWORD}@postgres:5432/hostel_allocation' }
+  mess:
+    <<: *node
+    environment: { <<: *env, SERVICE: mess, PORT: 8093, ADVERTISE_HOST: mess, DATABASE_URL: 'postgres://mess_svc:${SERVICE_DB_PASSWORD}@postgres:5432/mess' }
+  library-loans:
+    <<: *node
+    environment: { <<: *env, SERVICE: library-loans, PORT: 8094, ADVERTISE_HOST: library-loans, DATABASE_URL: 'postgres://library_loans_svc:${SERVICE_DB_PASSWORD}@postgres:5432/library_loans' }
+  events:
+    <<: *node
+    environment: { <<: *env, SERVICE: events, PORT: 8095, ADVERTISE_HOST: events, DATABASE_URL: 'postgres://events_svc:${SERVICE_DB_PASSWORD}@postgres:5432/events' }
+
+  # ---------------- cross-cutting ----------------
+  analytics:
+    image: smartcampus/python:latest
+    pull_policy: never
+    restart: unless-stopped
+    networks: [internal]
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+    environment:
+      <<: *env
+      MODULE: analytics
+      PORT: 8096
+      ADVERTISE_HOST: analytics
+      DATABASE_URL: postgres://analytics_svc:${SERVICE_DB_PASSWORD}@postgres:5432/analytics
+  feedback:
+    <<: *node
+    environment: { <<: *env, SERVICE: feedback, PORT: 8097, ADVERTISE_HOST: feedback, DATABASE_URL: 'postgres://feedback_svc:${SERVICE_DB_PASSWORD}@postgres:5432/feedback' }
+
+networks:
+  internal: {}
+
+volumes:
+  postgres-data: {}

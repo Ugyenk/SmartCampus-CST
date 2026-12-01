@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  test:
+    name: Tests (with PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # Everything else starts what it needs on its own ports; only the
+      # persistence tests use the PostgreSQL service above.
+      - name: Test suite
+        run: npm test
+      - name: Coverage
+        run: npm run test:coverage
+
+  local-stack:
+    name: Local profile — 20 services healthy, demo passes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: pip install -r services-python/requirements.txt
+      - name: Start the platform
+        run: |
+          npm start &
+          npm run start:python &
+          sleep 15   # the Python services register on a 10-second heartbeat
+      - run: npm run health
+      - run: npm run seed
+      - run: npm run demo
+
+  production-stack:
+    name: Production Compose stack boots and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Throwaway secrets
+        run: |
+          r() { openssl rand -hex "$1"; }
+          cat > .env <<EOF
+          JWT_SECRET=$(r 32)
+          ADMIN_USERNAME=admin
+          ADMIN_PASSWORD=ci-$(r 8)
+          POSTGRES_PASSWORD=$(r 16)
+          SERVICE_DB_PASSWORD=$(r 16)
+          PUBLIC_PORT=8080
+          SEED_DEMO_DATA=false
+          EOF
+      - name: Build and start
+        run: docker compose --env-file .env -f infra/docker-compose.yml up -d --build --wait --wait-timeout 240
+      - name: Smoke test through the gateway
+        run: |
+          curl -fsS http://127.0.0.1:8080/ | grep -q 'id="regForm"'
+          test "$(curl -fsS http://127.0.0.1:8080/stack | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))')" = 20
+          test "$(curl -fsS http://127.0.0.1:8080/api/offerings | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))')" = 10
+          curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/auth/login \
+            -H 'content-type: application/json' -d '{"username":"admin","password":"admin123"}' | grep -q 401
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 50

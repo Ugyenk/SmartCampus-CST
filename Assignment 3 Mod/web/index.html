@@ -1,0 +1,3056 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartCampus CST</title>
+<style>
+  /* Bundled fonts, served by the gateway from node_modules/@fontsource — no internet needed. */
+  @font-face { font-family: "Bebas Neue"; font-weight: 400; font-display: swap; src: url(/fonts/bebas-neue/bebas-neue-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url(/fonts/barlow/barlow-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url(/fonts/barlow/barlow-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url(/fonts/barlow/barlow-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 700; font-display: swap; src: url(/fonts/barlow/barlow-latin-700-normal.woff2) format("woff2"); }
+</style>
+<!--
+  The web client. One file, no build step, no framework.
+
+  That is a deliberate choice and worth defending: the subject of this project
+  is the twenty services behind it. A React toolchain would add a build, a
+  dependency tree and a deployment target without demonstrating anything the
+  marked outcomes ask for. Everything here speaks to the API gateway on :8080
+  and nothing else — it has no idea which service answers any given call,
+  which is exactly the property the gateway exists to provide.
+-->
+<style>
+  /* ------------------------------------------------------------------
+     Design tokens — "smart campus" style: neon green on deep navy, tall
+     condensed capitals, square geometry. Dark is the default look; the
+     theme button switches to light. --accent is the fill colour (text on it
+     uses --on-accent); --accent-ink is green used AS text, darker in light
+     mode so it stays readable on white.
+     ------------------------------------------------------------------ */
+  :root {
+    --bg: #15161e;
+    --panel: #1e2030;
+    --panel-2: #262938;
+    --ink: #f3f5f7;
+    --ink-soft: #a7adbd;
+    --line: #34374b;
+    --accent: #00e676;
+    --accent-strong: #00c865;
+    --accent-ink: #00e676;
+    --accent-soft: #173a29;
+    --on-accent: #08170f;
+    --navy: #1d1f2c;
+    --hero-a: #00b85c;
+    --hero-b: #007a3e;
+    --ok: #3ddc84;
+    --warn: #f5c451;
+    --bad: #ff7b72;
+    --radius: 2px;
+    --radius-sm: 2px;
+    --shadow: none;
+    --shadow-lg: 0 16px 48px rgb(0 0 0 / .55);
+    --display: "Bebas Neue", "Oswald", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+    --body: "Barlow", "Segoe UI Variable Text", "Segoe UI", -apple-system, Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f1f4f2; --panel: #ffffff; --panel-2: #f5f8f6; --ink: #13151f; --ink-soft: #586070;
+    --line: #dce3de; --accent: #00c865; --accent-strong: #00a853; --accent-ink: #00733a;
+    --accent-soft: #e2f6ea; --on-accent: #06140c; --navy: #1d1f2c;
+    --ok: #13803f; --warn: #946200; --bad: #b42318;
+    --shadow: 0 1px 2px rgb(15 23 42 / .06); --shadow-lg: 0 16px 48px rgb(15 23 42 / .2);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  /* Component display rules (flex, grid) must never beat the hidden attribute. */
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh;
+    display: flex; flex-direction: column;
+    font: 15px/1.55 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  }
+  a { color: var(--accent-ink); }
+  code { font-family: var(--mono); font-size: 12.5px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8;
+          stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- header and navigation ---------------------------------------- */
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 16px; display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong)); color: var(--on-accent);
+    font-weight: 750; font-size: 14px; letter-spacing: -.3px;
+  }
+  .brand h1 { font-size: 16px; margin: 0; letter-spacing: -.2px; line-height: 1.2; }
+  .brand h1 small { color: var(--ink-soft); font-weight: 400; font-size: 12px; display: block;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  #who { display: none; align-items: center; gap: 8px; font-size: 13px; }
+  body.signed-in #who { display: flex; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+            background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: 12px; }
+  .who-text { line-height: 1.2; }
+  .who-text small { display: block; color: var(--ink-soft); font-size: 11.5px; }
+  .icon-btn { width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
+              background: transparent; color: var(--ink-soft); border: 1px solid var(--line);
+              border-radius: var(--radius-sm); cursor: pointer; }
+  .icon-btn:hover { color: var(--ink); background: var(--panel-2); }
+
+  nav { display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px;
+        background: var(--panel); border-bottom: 1px solid var(--line);
+        position: sticky; top: 57px; z-index: 19; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav:empty { display: none; }
+  nav button {
+    display: flex; align-items: center; gap: 7px; white-space: nowrap;
+    background: none; border: 0; border-radius: var(--radius-sm);
+    padding: 8px 12px; font: inherit; font-size: 14px; color: var(--ink-soft); cursor: pointer;
+  }
+  nav button:hover { background: var(--panel-2); color: var(--ink); }
+  nav button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+
+  main { width: 100%; max-width: 1160px; margin: 0 auto; padding: 24px 16px 64px; flex: 1; }
+  section[hidden] { display: none !important; }
+  footer { text-align: center; color: var(--ink-soft); font-size: 12px; padding: 18px 16px 24px; }
+
+  /* ---- page headings and cards ---------------------------------------- */
+  .page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .page-head h2 { font-size: 22px; margin: 0; letter-spacing: -.4px; }
+  .page-head p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; max-width: 640px; }
+  .page-head .tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 18px;
+  }
+  .card > h2, .card-title { font-size: 16px; margin: 0 0 4px; letter-spacing: -.2px; }
+  .card > p.hint { margin: 0 0 16px; color: var(--ink-soft); font-size: 13.5px; }
+  .hint { color: var(--ink-soft); font-size: 13px; }
+
+  /* ---- forms ------------------------------------------------------------ */
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: 14px 0 6px; }
+  input, select, textarea {
+    width: 100%; padding: 10px 12px; font: inherit; font-size: 14.5px; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--ink-soft) 45%, var(--line)); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  input[aria-invalid="true"], select[aria-invalid="true"], .drop[aria-invalid="true"], .choices[aria-invalid="true"] {
+    border-color: var(--bad); }
+  .field-err { color: var(--bad); font-size: 12.5px; margin-top: 5px; display: flex; gap: 5px; align-items: center; }
+  .field-note { font-size: 12px; color: var(--ink-soft); margin-top: 5px; }
+  textarea { min-height: 90px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+  .pw { position: relative; }
+  .pw input { padding-right: 44px; }
+  .pw button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; }
+
+  /* ---- buttons --------------------------------------------------------- */
+  button { font: inherit; }
+  button.go {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    margin-top: 18px; padding: 10px 18px; font-weight: 600; font-size: 14.5px;
+    background: var(--accent); color: var(--on-accent); border: 1px solid transparent;
+    border-radius: var(--radius-sm); cursor: pointer; transition: background .15s, transform .05s;
+  }
+  button.go:hover { background: var(--accent-strong); }
+  button.go:active { transform: translateY(1px); }
+  button.go:disabled { opacity: .55; cursor: progress; }
+  button.go.danger { background: var(--bad); color: #fff; }
+  button.go.block { width: 100%; }
+  button.mini {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; font-size: 13px; font-weight: 500; background: var(--panel);
+    color: var(--ink); border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button.mini:hover { background: var(--panel-2); border-color: color-mix(in srgb, var(--ink-soft) 40%, var(--line)); }
+  button.mini.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); color: var(--ok); }
+  button.mini.ok:hover { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+  button.mini.bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); }
+  button.mini.bad:hover { background: color-mix(in srgb, var(--bad) 9%, transparent); }
+  button.link { background: none; border: 0; padding: 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+
+  /* ---- tables ----------------------------------------------------------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--ink-soft); background: var(--panel-2);
+       border-bottom: 1px solid var(--line); padding: 10px 12px; font-size: 11.5px;
+       text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+  td small { color: var(--ink-soft); font-size: 12px; }
+  /* Phones: every row becomes a small card, each cell labelled. */
+  @media (max-width: 720px) {
+    .table-wrap { border: 0; overflow: visible; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    thead { display: none; }
+    tbody tr { border: 1px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 10px;
+               padding: 6px 12px; background: var(--panel); }
+    td { border: 0; padding: 6px 0; display: grid; grid-template-columns: 38% 1fr; gap: 10px; }
+    td::before { content: attr(data-label); color: var(--ink-soft); font-size: 11.5px; font-weight: 600;
+                 text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+    td[data-label=""] { grid-template-columns: 1fr; }
+    td[data-label=""]::before { display: none; }
+    tbody tr:hover td { background: none; }
+  }
+
+  /* ---- badges, stats, messages ------------------------------------------ */
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px;
+          font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); white-space: nowrap; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+  .pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+  .pill.bad { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+          padding: 14px 16px; border-left: 4px solid var(--accent); }
+  .stat.ok { border-left-color: var(--ok); } .stat.warn { border-left-color: var(--warn); }
+  .stat.bad { border-left-color: var(--bad); }
+  .stat b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.6px; line-height: 1.2; }
+  .stat span { font-size: 12.5px; color: var(--ink-soft); }
+  .seatbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .seatbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
+  pre { font-family: var(--mono); font-size: 12px; background: var(--panel-2);
+        border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+        overflow-x: auto; margin: 0; white-space: pre-wrap; }
+  .msg { margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13.5px;
+         border: 1px solid transparent; display: flex; gap: 8px; align-items: flex-start; }
+  .msg.ok { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--ok);
+            border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+  .msg.bad { background: color-mix(in srgb, var(--bad) 9%, transparent); color: var(--bad);
+             border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+  .msg.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn);
+              border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
+  .empty { color: var(--ink-soft); font-size: 14px; padding: 28px 12px; text-align: center;
+           border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+  .skeleton { height: 120px; border-radius: var(--radius); background:
+    linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%) 0 0 / 200% 100%;
+    border: 1px solid var(--line); animation: shimmer 1.2s infinite linear; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  /* ---- toasts ------------------------------------------------------------ */
+  #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: grid; gap: 8px;
+            width: min(380px, calc(100vw - 32px)); }
+  .toast { background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+           border-left: 4px solid var(--ok); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg);
+           padding: 12px 14px; font-size: 13.5px; animation: toastIn .2s ease-out; }
+  .toast.bad { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
+
+  /* ---- sign in ----------------------------------------------------------- */
+  body:not(.signed-in) .signed-in-only { display: none; }
+  #tab-login { display: grid; grid-template-columns: 1.05fr 1fr; max-width: 960px; margin: 8px auto 0;
+               background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+               overflow: hidden; box-shadow: var(--shadow); }
+  .auth-hero { padding: 40px; color: #fff; display: flex; flex-direction: column; gap: 18px;
+               background: radial-gradient(120% 90% at 0% 0%, #2d6aa3 0%, #1f4e79 45%, #12304b 100%); }
+  .auth-hero h2 { font-size: 28px; margin: 0; letter-spacing: -.6px; line-height: 1.15; }
+  .auth-hero p { margin: 0; opacity: .88; font-size: 15px; }
+  .auth-hero ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 14px; }
+  .auth-hero li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; }
+  .auth-hero li span { opacity: .82; display: block; font-size: 13px; }
+  .auth-hero li .i { width: 34px; height: 34px; padding: 7px; border-radius: 9px; background: rgb(255 255 255 / .14); }
+  .auth-hero .foot { margin-top: auto; font-size: 12px; opacity: .7; }
+  .auth-forms { padding: 40px; display: flex; flex-direction: column; justify-content: center; }
+  .auth-forms form[hidden] { display: none; }
+  .auth-forms h2 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.4px; }
+  .switch { font-size: 13.5px; color: var(--ink-soft); margin: 18px 0 0; text-align: center; }
+  .switch a { color: var(--accent-ink); cursor: pointer; font-weight: 600; text-decoration: none; }
+  .switch a:hover { text-decoration: underline; }
+  @media (max-width: 820px) {
+    #tab-login { grid-template-columns: 1fr; }
+    .auth-hero { padding: 26px 22px; }
+    .auth-hero ul, .auth-hero .foot { display: none; }
+    .auth-hero h2 { font-size: 22px; }
+    .auth-forms { padding: 24px 22px 28px; }
+  }
+
+  /* ---- electives ----------------------------------------------------------- */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel);
+          color: var(--ink-soft); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .search { position: relative; min-width: 220px; }
+  .search input { padding-left: 36px; }
+  .search .i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--ink-soft); width: 17px; height: 17px; }
+  .elective-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .elective { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+              padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow);
+              transition: border-color .15s, transform .15s, box-shadow .15s; }
+  .elective:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-2px); }
+  .elective-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .elective h3 { font-size: 16px; margin: 0; letter-spacing: -.2px; line-height: 1.3; }
+  .seats { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-soft); }
+  .seats b { color: var(--ink); font-size: 15px; }
+  .elective button.go { margin-top: auto; width: 100%; }
+  .elective button.go.secondary { background: var(--panel); color: var(--accent-ink); border-color: var(--accent); }
+  .elective button.go.secondary:hover { background: var(--accent-soft); }
+
+  /* ---- registration ---------------------------------------------------------- */
+  .reg-head { display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: var(--radius-sm);
+              background: var(--accent-soft); margin-bottom: 6px; }
+  .reg-head .i { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--accent); color: var(--on-accent); }
+  .reg-head b { display: block; font-size: 16px; }
+  .reg-head select { margin-top: 6px; max-width: 420px; }
+  .step { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .step-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; margin: 0; }
+  .step-title .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+                   background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; flex: none; }
+  .step-title + p { margin: 4px 0 0 36px; color: var(--ink-soft); font-size: 13px; }
+  .choices { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid transparent; border-radius: var(--radius-sm); }
+  .choices label {
+    display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 16px; flex: 1; min-width: 140px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel);
+    font-weight: 500; font-size: 14px; cursor: pointer;
+  }
+  .choices input { width: auto; margin: 0; accent-color: var(--accent); }
+  .choices label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .drop { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px; cursor: pointer;
+          border: 1.5px dashed color-mix(in srgb, var(--ink-soft) 45%, var(--line)); border-radius: var(--radius-sm);
+          background: var(--panel-2); font-weight: 500; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .i { width: 36px; height: 36px; padding: 8px; border-radius: 9px; background: var(--panel); color: var(--accent-ink);
+             border: 1px solid var(--line); }
+  .drop .t { display: block; font-size: 14px; }
+  .drop .s { display: block; font-size: 12px; color: var(--ink-soft); font-weight: 400; }
+  .drop.has-file { border-style: solid; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
+  .drop.has-file .i { color: var(--ok); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .confirm { display: flex; gap: 10px; align-items: flex-start; margin-top: 22px; font-weight: 500; }
+  .confirm input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+  .form-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+  .form-actions button.go { margin-top: 0; }
+  .privacy { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-soft); margin-top: 8px; }
+
+  /* ---- admin ----------------------------------------------------------------- */
+  .seg { display: inline-flex; padding: 4px; gap: 4px; background: var(--panel); border: 1px solid var(--line);
+         border-radius: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .seg button { border: 0; background: none; padding: 7px 14px; border-radius: 7px; font-size: 14px; font-weight: 500;
+                color: var(--ink-soft); cursor: pointer; display: flex; gap: 7px; align-items: center; }
+  .seg button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+  .seg .count { font-size: 11.5px; padding: 0 7px; border-radius: 99px; background: color-mix(in srgb, currentColor 18%, transparent); }
+  .pane[hidden] { display: none; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 0 12px; margin-bottom: 14px; }
+  .filters label { margin-top: 0; }
+  @media (max-width: 760px) { .filters { grid-template-columns: 1fr; } .filters > div { margin-bottom: 10px; } }
+  .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px;
+           font-size: 13px; color: var(--ink-soft); flex-wrap: wrap; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  input.cap { width: 84px; padding: 6px 8px; }
+  #adNewUser { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; align-items: end; }
+  #adNewUser button.go { width: 100%; }
+  .role-boxes { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+  .role-boxes label { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 12.5px; font-weight: 500; }
+  .role-boxes input { width: auto; accent-color: var(--accent); }
+
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+           color: var(--ink); padding: 22px; width: min(460px, calc(100vw - 32px)); box-shadow: var(--shadow-lg); }
+  dialog::backdrop { background: rgb(15 23 42 / .45); backdrop-filter: blur(2px); }
+  dialog h2 { font-size: 17px; margin: 0 0 4px; }
+  legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  @media (max-width: 560px) {
+    main { padding: 16px 12px 48px; }
+    .card { padding: 16px; }
+    .brand h1 small { display: none; }
+    .who-text { display: none; }
+    #signOut { padding: 0; width: 34px; height: 34px; justify-content: center; }
+    #signOut .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .page-head h2 { font-size: 19px; }
+    .page-head .tools, .search { width: 100%; min-width: 0; }
+    nav { top: 55px; }
+  }
+
+  /* ==================================================================
+     "smart campus" template layer — overrides the base components above.
+     ================================================================== */
+  body { font-family: var(--body); font-size: 15.5px; }
+
+  /* Display type: tall condensed capitals, like the template headings. */
+  .page-head h2, .auth-hero h2, .auth-forms h2, .card > h2, .card-head h2, .elective h3, .stat b,
+  .step-title, .reg-head b, dialog h2 {
+    font-family: var(--display); font-weight: 400; letter-spacing: .02em; text-transform: uppercase;
+  }
+  .page-head h2 { font-size: clamp(34px, 5vw, 52px); line-height: .95; letter-spacing: .01em; }
+  .card > h2, .card-head h2 { font-size: 24px; line-height: 1; margin-bottom: 6px; }
+  .elective h3 { font-size: 24px; line-height: 1; letter-spacing: .02em; }
+  .stat b { font-size: 40px; letter-spacing: .01em; line-height: 1; }
+  .step-title { font-size: 21px; }
+  .reg-head b { font-size: 24px; }
+  dialog h2 { font-size: 26px; }
+
+  /* The small spaced word above a heading ("SABER" in the template). */
+  .eyebrow { display: block; font-family: var(--display); font-size: 17px; letter-spacing: .22em;
+             color: var(--accent-ink); text-transform: uppercase; margin-bottom: 4px; }
+
+  /* Square corners everywhere. */
+  .card, .elective, .stat, .table-wrap, input, select, textarea, button.go, button.mini,
+  .chip, .seg, .seg button, .drop, .choices label, .msg, .toast, dialog, .icon-btn, .empty,
+  .skeleton, .reg-head, nav button, .brand-mark, .avatar, .pill, .seatbar, .seatbar i,
+  .step-title .n, #tab-login, tbody tr { border-radius: 0 !important; }
+
+  /* ---- header: navy bar, stacked lowercase wordmark, spaced capitals ---- */
+  header { background: var(--navy); border-bottom: 0; padding: 12px 24px; color: #fff; }
+  .brand-mark { display: none; }
+  .wordmark { display: grid; grid-template-columns: auto auto; column-gap: 6px; line-height: .86;
+              font-family: var(--body); font-weight: 500; letter-spacing: -.02em; color: #fff; }
+  .wordmark .w1 { font-size: 24px; color: var(--accent); grid-column: 1; }
+  .wordmark .w2 { font-size: 24px; grid-column: 1; }
+  .wordmark .tag { grid-column: 2; grid-row: 1 / 3; align-self: center; font-family: var(--display);
+                   font-size: 12px; letter-spacing: .14em; line-height: 1.05; color: var(--accent); }
+  .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .who-text small { color: #b9bfcc; }
+  .avatar { background: var(--accent); color: var(--on-accent); }
+  header .icon-btn, header button.mini { background: transparent; color: #e9edf2; border-color: #3b3f55; }
+  header .icon-btn:hover, header button.mini:hover { background: #2a2d3e; color: #fff; }
+
+  nav { background: var(--navy); border-bottom: 3px solid var(--accent); padding: 0 18px; top: 66px; gap: 2px; }
+  nav button { font-family: var(--display); font-size: 17px; letter-spacing: .14em; text-transform: uppercase;
+               color: #d9dee6; padding: 12px 14px 10px; border-bottom: 3px solid transparent; margin-bottom: -3px; }
+  nav button:hover { background: transparent; color: #fff; }
+  nav button[aria-selected="true"] { background: transparent; color: var(--accent); border-bottom-color: var(--accent); font-weight: 400; }
+  nav button svg.i { width: 16px; height: 16px; }
+
+  /* ---- buttons: green block with dark text, spaced capitals ---- */
+  button.go { font-family: var(--display); font-weight: 400; font-size: 19px; letter-spacing: .12em;
+              text-transform: uppercase; padding: 11px 24px 9px; }
+  button.go:hover { background: var(--accent-strong); }
+  button.go.danger { background: var(--bad); color: #1a0705; }
+  .elective button.go.secondary { background: transparent; color: var(--accent-ink); border: 1.5px solid var(--accent); }
+  button.mini { font-weight: 600; }
+  .chip { font-family: var(--display); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; padding: 7px 14px 5px; }
+  .chip[aria-pressed="true"] { color: var(--on-accent); }
+  .seg button { font-family: var(--display); font-size: 17px; letter-spacing: .1em; text-transform: uppercase; }
+  .seg button[aria-selected="true"] { color: var(--on-accent); }
+  th { font-family: var(--display); font-size: 15px; font-weight: 400; letter-spacing: .12em; }
+  .pill { font-weight: 700; letter-spacing: .02em; }
+
+  /* ---- cards and stats: flat panels with a green top rule ---- */
+  .card { border-top: 3px solid var(--accent); }
+  .pane.card { border-top-width: 3px; }
+  .stat { border-left: 0; border-top: 3px solid var(--accent); background: var(--panel); }
+  .stat.ok { border-top-color: var(--ok); } .stat.warn { border-top-color: var(--warn); } .stat.bad { border-top-color: var(--bad); }
+  .stat span { font-family: var(--display); font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+  .elective { border-top: 3px solid var(--line); }
+  .elective:hover { border-top-color: var(--accent); transform: none; }
+  .seatbar { height: 6px; }
+  .reg-head { background: var(--navy); color: #fff; }
+  .reg-head .i { background: var(--accent); color: var(--on-accent); }
+  .step-title .n { font-family: var(--display); font-size: 17px; }
+
+  /* ---- sign-in: green hero with block geometry, dark form panel ---- */
+  main:has(> #tab-login:not([hidden])) { max-width: none; padding: 0; }
+  #tab-login { max-width: none; margin: 0; border: 0; box-shadow: none; grid-template-columns: 1.15fr 1fr;
+               min-height: calc(100vh - 66px - 52px - 120px); background: var(--navy); position: relative; }
+  .auth-hero { position: relative; overflow: hidden; padding: clamp(36px, 6vw, 88px) clamp(24px, 6vw, 96px);
+               background: linear-gradient(160deg, var(--hero-a), var(--hero-b)); justify-content: center; }
+  .auth-hero > * { position: relative; z-index: 1; }
+  .auth-hero .eyebrow { color: #ffffff; opacity: .92; }
+  .auth-hero h2 { font-size: clamp(48px, 7vw, 92px); line-height: .9; letter-spacing: .01em; color: #fff; }
+  .auth-hero p { font-size: 17px; max-width: 460px; opacity: .95; }
+  .auth-hero li { font-size: 15px; }
+  .auth-hero li b { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: .08em; }
+  .auth-hero li .i { background: rgb(0 0 0 / .22); border-radius: 0; }
+  .auth-hero .foot { font-family: var(--display); letter-spacing: .14em; font-size: 14px; }
+  /* Geometric blocks — the template's photo collage, rebuilt as squares. */
+  .blocks { position: absolute; inset: 0; z-index: 0 !important; pointer-events: none; }
+  .blocks i { position: absolute; display: block; }
+  .blocks .b1 { right: 0; top: 0; width: 34%; height: 26%; background: rgb(8 23 15 / .28); }
+  .blocks .b2 { right: 12%; top: 26%; width: 14%; height: 12%; background: rgb(255 255 255 / .10); }
+  .blocks .b3 { right: 0; bottom: 0; width: 22%; height: 30%; background: var(--navy); }
+  .blocks .b4 { right: 22%; bottom: 0; width: 10%; height: 14%; background: rgb(8 23 15 / .35); }
+  .blocks .b5 { left: 0; bottom: 0; width: 18%; height: 8%; background: rgb(255 255 255 / .08); }
+  .network { position: absolute; right: -40px; top: -20px; width: 70%; max-width: 560px; opacity: .55; z-index: 0 !important; }
+
+  .auth-forms { background: var(--navy); color: #fff; position: relative; overflow: hidden;
+                padding: clamp(32px, 5vw, 72px) clamp(24px, 5vw, 80px); }
+  .auth-forms > form { position: relative; z-index: 1; max-width: 420px; width: 100%; }
+  .auth-forms h2 { font-size: clamp(44px, 5vw, 68px); line-height: .9; color: var(--accent); margin-bottom: 6px; }
+  .auth-forms .eyebrow { color: var(--accent); }
+  .auth-forms .hint, .auth-forms .field-note, .auth-forms .switch { color: #b9bfcc; }
+  .auth-forms label { color: #e9edf2; }
+  .auth-forms input { background: #262938; border-color: #3b3f55; color: #fff; }
+  .auth-forms .pw .icon-btn { color: #b9bfcc; border: 0; background: transparent; }
+  .auth-forms .switch a { color: var(--accent); }
+  .auth-forms .network { right: auto; left: -80px; top: auto; bottom: -60px; width: 90%; opacity: .14; }
+  .auth-forms .msg.bad { color: #ffb1ab; }
+
+  /* ---- footer: navy band, wordmark + address column ---- */
+  footer { background: var(--navy); color: #c9ced8; padding: 34px 24px; text-align: left; }
+  .foot-inner { max-width: 1160px; margin: 0 auto; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+  .foot-inner .wordmark .w1, .foot-inner .wordmark .w2 { font-size: 34px; }
+  .foot-inner .wordmark .tag { font-size: 14px; }
+  .foot-addr { border-left: 1px solid #3b3f55; padding-left: 28px; font-family: var(--display); font-size: 14px;
+               letter-spacing: .1em; line-height: 1.6; text-transform: uppercase; }
+  .foot-addr .g { color: var(--accent); }
+  .foot-badges { margin-left: auto; display: flex; gap: 10px; }
+  .foot-badges span { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
+                      display: grid; place-items: center; }
+  .foot-badges .i { width: 20px; height: 20px; }
+
+  @media (max-width: 820px) {
+    #tab-login { grid-template-columns: 1fr; min-height: 0; }
+    .auth-hero { padding: 36px 22px; }
+    .auth-hero ul, .auth-hero .foot { display: none; }
+    .auth-forms { padding: 30px 22px 38px; }
+    .network { width: 110%; right: -30%; }
+  }
+  @media (max-width: 560px) {
+    header { padding: 10px 14px; }
+    nav { top: 62px; padding: 0 8px; }
+    nav button { font-size: 15px; letter-spacing: .1em; padding: 10px 10px 8px; }
+    .foot-addr { border-left: 0; padding-left: 0; }
+    .foot-badges { margin-left: 0; }
+  }
+
+  /* Campus photograph behind every page. A tint keeps text and cards readable;
+     the photo stays put while the page scrolls. */
+  :root { --photo-tint: linear-gradient(rgb(21 22 30 / .66), rgb(21 22 30 / .82)); }
+  :root[data-theme="light"] { --photo-tint: linear-gradient(rgb(241 244 242 / .74), rgb(241 244 242 / .86)); }
+  body {
+    background-color: var(--bg);
+    background-image: var(--photo-tint), url(/img/campus.jpg);
+    background-size: cover; background-position: center; background-attachment: fixed;
+  }
+  /* Sign-in: the photo through a green tint, like the template's hero. */
+  .auth-hero {
+    background: linear-gradient(160deg, rgb(0 184 92 / .72), rgb(0 100 50 / .84)),
+                url(/img/campus.jpg) center / cover;
+  }
+  .auth-forms { background: rgb(29 31 44 / .84); backdrop-filter: blur(4px); }
+  #tab-login { background: transparent; }
+  footer { background: rgb(29 31 44 / .96); }
+  @media (max-width: 820px) { body { background-attachment: scroll; } }
+
+  /* Role-dependent parts of a page. The server enforces every rule; this only
+     hides controls a person could not use anyway. */
+  body:not(.role-staff) .staff-only, body:not(.role-teaching) .teaching-only,
+  body.role-teaching .student-only { display: none !important; }
+  .nav-badge { font-family: var(--body); font-size: 11px; font-weight: 700; letter-spacing: 0;
+               background: var(--accent); color: var(--on-accent); border-radius: 99px !important;
+               padding: 0 6px; line-height: 17px; min-width: 17px; text-align: center; }
+  .cpane .card:first-child { margin-top: 0; }
+  .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .roster label { display: flex; gap: 10px; align-items: center; margin: 0; padding: 10px 12px; font-weight: 500;
+                  border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
+  .roster label small { display: block; color: var(--ink-soft); font-weight: 400; font-size: 12px; }
+  .roster input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .roster label:has(input:not(:checked)) { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+  .msg-row { display: flex; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .msg-row:last-child { border-bottom: 0; }
+  .msg-row .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-top: 7px; flex: none; }
+  .msg-row.read .dot { background: transparent; }
+  .msg-row.read b { font-weight: 500; }
+  .msg-row small { color: var(--ink-soft); }
+  .room-card { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .room-card .big { font-family: var(--display); font-size: 56px; line-height: .9; color: var(--accent-ink); letter-spacing: .02em; }
+
+  /* ==================================================================
+     Calmer palette + translucent panels (2026-12-01).
+     The accent is the teal-green of the campus roofs rather than neon;
+     panels are partly see-through with a blur behind them, so the campus
+     photo shows through while text stays readable.
+     ================================================================== */
+  :root, :root[data-theme="dark"] {
+    --accent: #3ccf9b; --accent-strong: #2fb385; --accent-ink: #5fdcae; --accent-soft: rgb(60 207 155 / .14);
+    --on-accent: #062018;
+    --panel: rgb(24 27 38 / .50); --panel-2: rgb(34 38 52 / .55); --line: rgb(255 255 255 / .12);
+    --navy: rgb(20 22 32 / .72);
+    --ink-soft: #b4bccb;
+    --photo-tint: linear-gradient(rgb(14 18 26 / .45), rgb(14 18 26 / .70));
+    --glass: blur(14px) saturate(1.15);
+  }
+  :root[data-theme="light"] {
+    --accent: #1f9e74; --accent-strong: #188660; --accent-ink: #0d6e4d; --accent-soft: rgb(31 158 116 / .12);
+    --on-accent: #ffffff;
+    --panel: rgb(255 255 255 / .50); --panel-2: rgb(255 255 255 / .55); --line: rgb(15 23 42 / .12);
+    --navy: rgb(255 255 255 / .74);
+    --ink-soft: #4b5565;
+    --photo-tint: linear-gradient(rgb(240 244 242 / .45), rgb(240 244 242 / .70));
+    --glass: blur(14px) saturate(1.1);
+  }
+
+  /* Glass surfaces */
+  header, nav, footer, .card, .elective, .stat, .seg, .table-wrap, .toast, dialog, .reg-head,
+  .auth-forms, .empty, .chip, button.mini, .roster label, .drop, .choices label {
+    -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass);
+  }
+  header, nav { background: var(--navy); }
+  :root[data-theme="light"] header, :root[data-theme="light"] nav { color: var(--ink); }
+  :root[data-theme="light"] nav button, :root[data-theme="light"] .wordmark .w2 { color: var(--ink); }
+  :root[data-theme="light"] header .icon-btn, :root[data-theme="light"] header button.mini { color: var(--ink); border-color: var(--line); }
+  :root[data-theme="light"] .who-text small { color: var(--ink-soft); }
+  nav { border-bottom: 1px solid var(--line); }
+  nav button[aria-selected="true"] { border-bottom-color: var(--accent); }
+  footer { background: var(--navy); color: var(--ink-soft); border-top: 1px solid var(--line); }
+  :root[data-theme="light"] .foot-addr { color: var(--ink); border-left-color: var(--line); }
+  .card, .elective, .stat { border: 1px solid var(--line); border-top: 1px solid var(--line); }
+  .card { border-top: 2px solid rgb(60 207 155 / .55); }
+  .stat { border-top: 2px solid var(--accent); }
+  .stat.ok { border-top-color: var(--ok); } .stat.warn { border-top-color: var(--warn); } .stat.bad { border-top-color: var(--bad); }
+  .elective:hover { border-color: rgb(60 207 155 / .6); }
+  th { background: rgb(0 0 0 / .18); }
+  :root[data-theme="light"] th { background: rgb(15 23 42 / .04); }
+  tbody tr:hover td { background: rgb(255 255 255 / .04); }
+  .reg-head { background: rgb(0 0 0 / .25); }
+  :root[data-theme="light"] .reg-head { background: rgb(31 158 116 / .10); color: var(--ink); }
+
+  /* Inputs a little more solid, so typing is easy to read */
+  input, select, textarea { background: rgb(12 15 22 / .55); border-color: rgb(255 255 255 / .16); }
+  :root[data-theme="light"] input, :root[data-theme="light"] select, :root[data-theme="light"] textarea {
+    background: rgb(255 255 255 / .85); border-color: rgb(15 23 42 / .18); }
+  select option { background: #1b1f2b; color: #eef1f5; }
+  :root[data-theme="light"] select option { background: #fff; color: #13151f; }
+
+  /* Sign-in: the photo through a soft green wash; no abstract shapes */
+  .auth-hero { background: linear-gradient(160deg, rgb(28 150 110 / .62), rgb(10 70 52 / .78)), url(/img/campus.jpg) center / cover; }
+  .auth-forms { background: rgb(18 21 30 / .58); }
+  :root[data-theme="light"] .auth-forms { background: rgb(255 255 255 / .72); color: var(--ink); }
+  :root[data-theme="light"] .auth-forms label, :root[data-theme="light"] .auth-forms h2 { color: var(--ink); }
+  :root[data-theme="light"] .auth-forms h2 { color: var(--accent-ink); }
+  :root[data-theme="light"] .auth-forms .hint, :root[data-theme="light"] .auth-forms .field-note,
+  :root[data-theme="light"] .auth-forms .switch { color: var(--ink-soft); }
+  #tab-login { border: 1px solid var(--line); box-shadow: 0 20px 60px rgb(0 0 0 / .35); margin-top: 28px;
+               max-width: 1060px; margin-left: auto; margin-right: auto; }
+  main:has(> #tab-login:not([hidden])) { max-width: none; padding: 0 16px 48px; }
+  .auth-hero .eyebrow, .auth-forms .eyebrow { opacity: .9; }
+
+  /* Browsers without backdrop-filter get solid panels instead of hard-to-read ones */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root, :root[data-theme="dark"] { --panel: rgb(24 27 38 / .94); --navy: rgb(20 22 32 / .96); }
+    :root[data-theme="light"] { --panel: rgb(255 255 255 / .96); --navy: rgb(255 255 255 / .96); }
+  }
+
+  /* Page titles sit straight on the photo: a soft halo keeps them readable. */
+  .page-head p { color: var(--ink); }
+  .page-head h2, .page-head p, .page-head .eyebrow {
+    text-shadow: 0 1px 2px rgb(0 0 0 / .85), 0 0 18px rgb(0 0 0 / .65); }
+  :root[data-theme="light"] .page-head h2, :root[data-theme="light"] .page-head p, :root[data-theme="light"] .page-head .eyebrow {
+    text-shadow: 0 0 2px #fff, 0 0 14px rgb(255 255 255 / .95), 0 0 28px rgb(255 255 255 / .8); }
+
+  /* A card title with an action on its right */
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .card-head .mini { flex: none; }
+
+  /* Fault reports: where each repair stands */
+  .fault-list { display: grid; gap: 12px; }
+  .fault-item { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; background: var(--panel-2); }
+  .fault-top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; justify-content: space-between; }
+  .fault-top .what { font-weight: 600; }
+  .fault-top small { color: var(--ink-soft); }
+  .fault-desc { margin: 8px 0 0; }
+  .steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 2px; padding: 0; }
+  .steps li { position: relative; padding-top: 13px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.3; }
+  .steps li::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 5px; border-radius: 3px; background: var(--line); }
+  .steps li.done::before { background: var(--accent); }
+  .steps li.now { color: var(--ink); font-weight: 600; }
+  details.history { margin-top: 10px; }
+  details.history summary { cursor: pointer; font-size: 13px; color: var(--accent-ink); }
+  .timeline { list-style: none; margin: 8px 0 0 4px; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+  .timeline li { margin: 0 0 8px; font-size: 13px; }
+  .timeline li small { color: var(--ink-soft); margin-left: 8px; }
+  @media (max-width: 520px) { .steps { grid-template-columns: repeat(2, 1fr); row-gap: 10px; } }
+
+  /* ==================================================================
+     Header and footer: the college crest beside the wordmark, and the
+     front of the campus behind them. White text on a darkened photo in
+     both themes, so the photo reads the same in light and dark.
+     ================================================================== */
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 42px; height: 42px; flex: none; border-radius: 50%; background: #fff; object-fit: contain; padding: 1px;
+          box-shadow: 0 0 0 2px rgb(255 255 255 / .35), 0 2px 8px rgb(0 0 0 / .4); }
+  .foot-brand { display: flex; align-items: center; gap: 16px; }
+  .foot-brand .logo { width: 70px; height: 70px; }
+
+  header, :root[data-theme="light"] header {
+    background: linear-gradient(90deg, rgb(12 16 24 / .85) 0%, rgb(12 16 24 / .40) 38%, rgb(12 16 24 / .40) 62%, rgb(12 16 24 / .85) 100%),
+                url(/img/campus-front.jpg) center 64% / cover;
+    color: #fff;
+  }
+  header .wordmark, header .who-text { text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
+  header .wordmark .tag, footer .wordmark .tag { text-shadow: 0 0 6px rgb(0 0 0 / .95), 0 1px 2px rgb(0 0 0 / .9); }
+  :root[data-theme="light"] header .wordmark .w2, :root[data-theme="light"] footer .wordmark .w2 { color: #fff; }
+  :root[data-theme="light"] header .who-text small { color: #d5dae3; }
+  :root[data-theme="light"] header .icon-btn, :root[data-theme="light"] header button.mini,
+  header .icon-btn, header button.mini { color: #eef1f5; border-color: rgb(255 255 255 / .35); background: rgb(12 16 24 / .35); }
+  header .icon-btn:hover, header button.mini:hover { background: rgb(12 16 24 / .6); color: #fff; }
+
+  footer, :root[data-theme="light"] footer {
+    background: linear-gradient(rgb(12 16 24 / .70), rgb(12 16 24 / .88)), url(/img/campus-front.jpg) center 72% / cover;
+    color: #d5dae3;
+  }
+  .foot-addr, :root[data-theme="light"] .foot-addr { color: #e6e9ef; border-left-color: rgb(255 255 255 / .28);
+    text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+  @media (max-width: 520px) { .logo { width: 36px; height: 36px; } .brand { gap: 9px; } }
+</style>
+</head>
+<body>
+
+<!-- Icon set: one sprite, referenced with <use>, so no image files or icon font. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></symbol>
+  <symbol id="i-fault" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="i-work" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/></symbol>
+  <symbol id="i-enrol" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+  <symbol id="i-attend" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M9 16l2 2 4-4"/></symbol>
+  <symbol id="i-analytics" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-meter" viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.5 18a9 9 0 1 1 17 0"/><circle cx="12" cy="14" r="1.5"/></symbol>
+  <symbol id="i-campus" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-5h6v5"/><path d="M9 11h.01M15 11h.01"/></symbol>
+  <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7"/></symbol>
+</svg>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">SC</div>
+    <img class="logo" src="/img/cst-logo.jpg" alt="College of Science and Technology crest" width="42" height="42">
+    <div class="wordmark" aria-hidden="true"><span class="w1">smart</span><span class="w2">campus</span><span class="tag">CST<br>RUB</span></div>
+    <h1>SmartCampus CST <small>College of Science and Technology · Royal University of Bhutan</small></h1>
+  </div>
+  <div class="head-right">
+    <div id="who"></div>
+    <button class="icon-btn" id="themeBtn" type="button" title="Switch light / dark" aria-label="Switch light or dark theme">
+      <svg class="i"><use href="#i-moon"/></svg>
+    </button>
+    <button class="mini" id="signOut" type="button" hidden><svg class="i" style="width:16px;height:16px"><use href="#i-logout"/></svg><span class="label">Sign out</span></button>
+  </div>
+</header>
+
+<nav id="tabs" aria-label="Main"></nav>
+
+<main>
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-login">
+    <div class="auth-hero">
+      <span class="eyebrow">Discover</span>
+      <h2>One campus<br>one platform</h2>
+      <p>One place for campus services at the College of Science and Technology.</p>
+      <ul>
+        <li><svg class="i"><use href="#i-enrol"/></svg><div><b>Register for electives</b><span>Choose from ten departments and upload your documents online.</span></div></li>
+        <li><svg class="i"><use href="#i-fault"/></svg><div><b>Report a fault</b><span>A repair order is raised automatically and tracked to completion.</span></div></li>
+        <li><svg class="i"><use href="#i-attend"/></svg><div><b>Track your attendance</b><span>Know where you stand before it is too late.</span></div></li>
+      </ul>
+      <div class="foot">Demonstration system · all data is synthetic</div>
+    </div>
+
+    <div class="auth-forms">
+      <form id="loginForm">
+        <span class="eyebrow">Access</span>
+        <h2>Sign in</h2>
+        <p class="hint">Use your SmartCampus account.</p>
+        <label for="u">Username</label>
+        <input id="u" autocomplete="username" required>
+        <label for="p">Password</label>
+        <div class="pw">
+          <input id="p" type="password" autocomplete="current-password" required>
+          <button class="icon-btn" type="button" data-reveal="p" aria-label="Show password"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+        <button class="go block" id="loginBtn" type="submit"><svg class="i"><use href="#i-login"/></svg>Sign in</button>
+        <div id="loginMsg" aria-live="polite"></div>
+        <p class="switch">New here? <a data-mode="signup" href="#signup">Create an account</a></p>
+      </form>
+
+      <form id="signupForm" novalidate hidden>
+        <span class="eyebrow">New student</span>
+        <h2>Create account</h2>
+        <p class="hint">For students. Staff accounts are created by the administration.</p>
+        <label for="suName">Full name</label>
+        <input id="suName" autocomplete="name" maxlength="100" required>
+        <div class="row">
+          <div>
+            <label for="suSid">Student number</label>
+            <input id="suSid" inputmode="numeric" maxlength="8" placeholder="02240123" required>
+          </div>
+          <div>
+            <label for="suUser">Username</label>
+            <input id="suUser" autocomplete="username" maxlength="30" required>
+          </div>
+        </div>
+        <div class="field-note">Username: 3–30 letters, numbers, dots, dashes or underscores.</div>
+        <div class="row">
+          <div>
+            <label for="suPass">Password</label>
+            <input id="suPass" type="password" autocomplete="new-password" required>
+          </div>
+          <div>
+            <label for="suPass2">Confirm password</label>
+            <input id="suPass2" type="password" autocomplete="new-password" required>
+          </div>
+        </div>
+        <div class="field-note">At least 6 characters.</div>
+        <button class="go block" id="signupBtn" type="submit">Create account</button>
+        <div id="signupMsg" aria-live="polite"></div>
+        <p class="switch">Already have an account? <a data-mode="login" href="#login">Sign in</a></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-fault" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Facilities</span>
+        <h2>Report a fault</h2>
+        <p>A work order is created automatically and you can follow it below.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="fcat">Category</label>
+          <select id="fcat">
+            <option value="electrical">Electrical</option>
+            <option value="plumbing">Plumbing</option>
+            <option value="furniture">Furniture</option>
+            <option value="network">Network</option>
+            <option value="structural">Structural</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label for="fblock">Block</label>
+          <select id="fblock">
+            <optgroup label="Hostels">
+              <option>RKA</option><option>RKB</option><option>NK</option>
+              <option>HA</option><option>HB</option><option>HC</option><option>HD</option>
+              <option>HE</option><option>HF</option><option>LH</option>
+            </optgroup>
+            <optgroup label="Other buildings">
+              <option>Academic Block A</option><option>Academic Block B</option>
+              <option>Library</option><option>Mess Hall</option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+      <label for="froom">Room <span class="hint">(optional)</span></label>
+      <input id="froom" placeholder="HA-204">
+      <label for="fdesc">What is wrong?</label>
+      <textarea id="fdesc" placeholder="Ceiling fan in the room has stopped working."></textarea>
+      <button class="go" id="faultBtn" type="button"><svg class="i"><use href="#i-fault"/></svg>Submit report</button>
+      <div id="faultMsg" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>My reports</h2>
+          <p class="hint">Where each repair stands. It updates as the maintenance team works, and you get a message in your Inbox at every step.</p>
+        </div>
+        <button class="mini" type="button" id="faultRefresh">Refresh</button>
+      </div>
+      <div id="myFaults"><div class="empty">Nothing reported yet.</div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-work" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Facilities</span>
+        <h2>Work orders</h2>
+        <p>Created automatically from reported faults. Priority sets the deadline: 24 hours for high, 72 for medium, a week for low.</p>
+      </div>
+    </div>
+    <div id="woStats" class="stats" style="margin-bottom:18px"></div>
+    <div class="card">
+      <div id="woList"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-enrol" hidden>
+    <div id="electiveList">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Register</span>
+        <h2>Electives</h2>
+        </div>
+        <div class="tools">
+          <div class="search">
+            <svg class="i"><use href="#i-search"/></svg>
+            <label for="elSearch" class="sr-only">Search electives</label>
+            <input id="elSearch" type="search" placeholder="Search electives">
+          </div>
+          <div class="chips" role="group" aria-label="Filter electives">
+            <button class="chip" type="button" data-filter="all" aria-pressed="true">All</button>
+            <button class="chip" type="button" data-filter="open" aria-pressed="false">Seats available</button>
+            <button class="chip" type="button" data-filter="full" aria-pressed="false">Full</button>
+          </div>
+        </div>
+      </div>
+      <div id="enrolMsg" aria-live="polite" style="margin-bottom:14px"></div>
+      <div id="offerings" class="elective-grid">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+    </div>
+
+    <div id="regView" hidden>
+      <button class="link back" id="regBack" type="button"><svg class="i"><use href="#i-back"/></svg>All electives</button>
+      <form class="card" id="regForm" novalidate>
+        <div class="reg-head">
+          <svg class="i"><use href="#i-enrol"/></svg>
+          <div style="flex:1;min-width:0">
+            <b>Elective registration</b>
+            <label for="rOffering" class="sr-only">Elective</label>
+            <select id="rOffering" required></select>
+          </div>
+        </div>
+
+        <div class="step">
+          <p class="step-title"><span class="n">1</span>Student details</p>
+          <div class="row">
+            <div>
+              <label for="rName">Full name</label>
+              <input id="rName" autocomplete="name" maxlength="100" required>
+            </div>
+            <div>
+              <label for="rEmail">Email</label>
+              <input id="rEmail" type="email" autocomplete="email" placeholder="name@example.edu" required>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label for="rPhone">Phone number</label>
+              <input id="rPhone" type="tel" autocomplete="tel" placeholder="17123456" required>
+              <div class="field-note">8-digit mobile number starting 16, 17 or 77</div>
+            </div>
+            <div>
+              <label for="rYear">Year of study</label>
+              <select id="rYear" required>
+                <option value="">Select year…</option>
+                <option value="1">1st year</option>
+                <option value="2">2nd year</option>
+                <option value="3">3rd year</option>
+                <option value="4">4th year</option>
+                <option value="5">5th year</option>
+              </select>
+            </div>
+          </div>
+          <label id="rTypeLabel">Fresher or repeater</label>
+          <div class="choices" id="rTypeGroup" role="radiogroup" aria-labelledby="rTypeLabel">
+            <label><input type="radio" name="rType" value="fresher" required> Fresher</label>
+            <label><input type="radio" name="rType" value="repeater"> Repeater</label>
+          </div>
+        </div>
+
+        <div class="step">
+          <p class="step-title"><span class="n">2</span>Payment</p>
+          <div class="row">
+            <div>
+              <label for="rPayRef">Payment reference / journal number</label>
+              <input id="rPayRef" maxlength="40" placeholder="e.g. JRNL123456" required>
+            </div>
+            <div>
+              <label for="rPayFile">Payment receipt</label>
+              <label class="drop" id="rPayDrop">
+                <svg class="i"><use href="#i-upload"/></svg>
+                <span><span class="t" id="rPayFileName">Choose or drop a file</span><span class="s">PDF, JPG or PNG · up to 2 MB</span></span>
+                <input id="rPayFile" type="file" accept=".pdf,image/png,image/jpeg" required>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <p class="step-title"><span class="n">3</span>Drug test report</p>
+          <label for="rDrugFile" class="sr-only">Drug test report</label>
+          <label class="drop" id="rDrugDrop" style="margin-top:12px">
+            <svg class="i"><use href="#i-upload"/></svg>
+            <span><span class="t" id="rDrugFileName">Choose or drop a file</span><span class="s">PDF, JPG or PNG · up to 2 MB</span></span>
+            <input id="rDrugFile" type="file" accept=".pdf,image/png,image/jpeg" required>
+          </label>
+          <div class="privacy"><svg class="i" style="width:15px;height:15px"><use href="#i-lock"/></svg>Private: only the administration can open your documents.</div>
+        </div>
+
+        <label class="confirm"><input type="checkbox" id="rConfirm" required>
+          I confirm the details above are correct.</label>
+
+        <div class="form-actions">
+          <button class="go" id="regBtn" type="submit">Submit registration</button>
+          <button class="mini" id="regCancel" type="button">Cancel</button>
+        </div>
+        <div id="regMsg" aria-live="polite"></div>
+      </form>
+    </div>
+
+    <div class="card signed-in-only">
+      <h2>My registrations</h2>
+      <div id="myEnrol"><div class="empty">None yet.</div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-attend" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Academic</span>
+        <h2 id="attendTitle">My attendance</h2>
+        <p>Updated after every class. Students need <b>90%</b> to sit the examination, or <b>80%</b> with an accepted medical report.</p>
+      </div>
+    </div>
+    <div class="card student-only">
+      <div id="attendOut"><div class="skeleton"></div></div>
+    </div>
+
+    <div class="card student-only">
+      <h2>Medical report</h2>
+      <p class="hint">If you missed classes through illness, submit your medical report. Once the administration accepts it,
+        your requirement drops from 90% to 80% for the modules it covers.</p>
+      <form id="medForm" novalidate>
+        <div class="row">
+          <div>
+            <label for="medModule">Covers</label>
+            <select id="medModule"><option value="">All my modules</option></select>
+          </div>
+          <div class="row" style="gap:12px">
+            <div><label for="medFrom">Ill from</label><input id="medFrom" type="date"></div>
+            <div><label for="medTo">Until</label><input id="medTo" type="date"></div>
+          </div>
+        </div>
+        <label for="medFile">Medical report</label>
+        <label class="drop" id="medDrop">
+          <svg class="i"><use href="#i-upload"/></svg>
+          <span><span class="t" id="medFileName">Choose or drop a file</span><span class="s">PDF, JPG or PNG · up to 2 MB</span></span>
+          <input id="medFile" type="file" accept=".pdf,image/png,image/jpeg">
+        </label>
+        <label for="medNote">Note <span class="hint">(optional)</span></label>
+        <input id="medNote" maxlength="300" placeholder="e.g. Admitted to hospital for three days">
+        <div class="privacy"><svg class="i" style="width:15px;height:15px"><use href="#i-lock"/></svg>Private: only you and the administration can open the report. Lecturers see only whether it was accepted.</div>
+        <button class="go" type="submit" id="medBtn">Submit report</button>
+      </form>
+      <div id="medMsg" aria-live="polite"></div>
+      <div id="medMine" style="margin-top:16px"></div>
+    </div>
+
+    <div class="card teaching-only">
+      <h2>Take attendance</h2>
+      <form id="atForm" novalidate>
+        <div class="row">
+          <div><label for="atModule">Module</label><select id="atModule"></select></div>
+          <div><label for="atDate">Date</label><input id="atDate" type="date"></div>
+        </div>
+        <div class="actions" style="margin:14px 0 8px">
+          <button class="mini" type="button" id="atAll">Mark all present</button>
+          <button class="mini" type="button" id="atNone">Mark all absent</button>
+          <span class="hint" id="atCount" style="align-self:center"></span>
+        </div>
+        <div id="atRoster"><div class="skeleton"></div></div>
+        <button class="go" type="submit" id="atBtn">Save attendance</button>
+      </form>
+      <div id="atMsg" aria-live="polite"></div>
+    </div>
+    <div class="card teaching-only">
+      <h2>Students below the requirement</h2>
+      <p class="hint">Below 90%, or below 80% for a student with an accepted medical report. Each one has been sent a warning
+        and still has time to recover.</p>
+      <div id="atRisk"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-analytics" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Insight</span>
+        <h2>Analytics</h2>
+        <p>Built entirely from events the other services publish — no shared database, no cross-service join.</p>
+      </div>
+    </div>
+    <div id="anStats" class="stats" style="margin-bottom:18px"></div>
+    <div class="card">
+      <h2>Utility consumption by block</h2>
+      <p class="hint">Electricity in kWh, water in litres.</p>
+      <div id="anUtil"><div class="skeleton"></div></div>
+    </div>
+    <div class="card">
+      <h2>Attendance at risk</h2>
+      <p class="hint">Students below their requirement (90%, or 80% with an accepted medical report), while there is still time to act.</p>
+      <div id="anAttend"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-stack" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Twenty services</span>
+        <h2>Platform</h2>
+        <p>Twenty services, discovered live from the registry. Nothing here holds a service address.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Security at the edge</h2>
+      <p class="hint">The gateway refuses an unauthenticated request before any service sees it.</p>
+      <button class="mini" id="probeBtn" type="button"><svg class="i" style="width:16px;height:16px"><use href="#i-lock"/></svg>GET /api/work-orders with no token</button>
+      <div id="probeOut" style="margin-top:4px"></div>
+    </div>
+    <div class="card">
+      <h2>Registered services</h2>
+      <div id="stackOut"><div class="skeleton"></div></div>
+    </div>
+    <div class="card">
+      <h2>Event journal</h2>
+      <p class="hint">The latest events on the bus, and which services received each one.</p>
+      <div id="eventsOut"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-meters" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Facilities</span>
+        <h2>Meter readings</h2>
+        <p>Record the reading shown on the meter. Consumption is worked out from the last reading, and anything far above the recent average is flagged as a possible leak.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Record a reading</h2>
+      <form id="mrForm" class="row" novalidate>
+        <div>
+          <label for="mrMeter">Meter</label>
+          <select id="mrMeter"></select>
+        </div>
+        <div>
+          <label for="mrValue">Current meter value</label>
+          <input id="mrValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 29000">
+          <div class="field-note" id="mrLast"></div>
+        </div>
+        <div><button class="go" type="submit" id="mrBtn">Save reading</button></div>
+      </form>
+      <div id="mrMsg" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2>Consumption by block</h2>
+      <div id="mrTotals"><div class="skeleton"></div></div>
+    </div>
+    <div class="card">
+      <h2>Recent readings</h2>
+      <div id="mrHistory"><div class="skeleton"></div></div>
+    </div>
+    <div class="card staff-only">
+      <h2>Add a meter</h2>
+      <form id="mNewForm" class="row" novalidate>
+        <div><label for="mnId">Meter ID</label><input id="mnId" placeholder="WATR-HC" maxlength="20"></div>
+        <div><label for="mnBlock">Block</label><select id="mnBlock" class="block-select"></select></div>
+        <div><label for="mnKind">Type</label>
+          <select id="mnKind"><option value="water">Water (litres)</option><option value="electricity">Electricity (kWh)</option></select></div>
+        <div><button class="go" type="submit">Add meter</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-campus" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Campus life</span>
+        <h2>Campus</h2>
+      </div>
+    </div>
+    <div class="seg" role="tablist" aria-label="Campus life">
+      <button role="tab" data-cpane="hostel" aria-selected="true">Hostel</button>
+      <button role="tab" data-cpane="library" aria-selected="false">Library</button>
+      <button role="tab" data-cpane="mess" aria-selected="false">Mess</button>
+      <button role="tab" data-cpane="events" aria-selected="false">Events</button>
+    </div>
+
+    <!-- Hostel -->
+    <div class="cpane" id="cp-hostel">
+      <div class="card">
+        <h2>My room</h2>
+        <div id="hsMine"><div class="skeleton"></div></div>
+      </div>
+      <div class="card">
+        <h2>Occupancy</h2>
+        <p class="hint">Girls' hostels: HC, HD, HF. Boys' hostels: RKA, RKB, NK, HA, HB, HE, LH.</p>
+        <div id="hsOcc"><div class="skeleton"></div></div>
+      </div>
+      <div class="card staff-only">
+        <h2>Allocate a room</h2>
+        <form id="hsForm" novalidate>
+          <div class="row">
+            <div><label for="hsStudent">Student</label><select id="hsStudent"></select></div>
+            <div><label for="hsGender">Hostel type</label>
+              <select id="hsGender"><option value="female">Girls' hostel</option><option value="male">Boys' hostel</option></select></div>
+          </div>
+          <div class="row">
+            <div><label for="hsBlock">Preferred hostel <span class="hint">(optional)</span></label><select id="hsBlock"></select></div>
+            <div><label for="hsYear">Year of study</label>
+              <select id="hsYear"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+          </div>
+          <button class="go" type="submit">Allocate</button>
+        </form>
+        <div id="hsMsg" aria-live="polite"></div>
+        <h2 style="margin-top:22px">Current allocations</h2>
+        <div id="hsAll"><div class="skeleton"></div></div>
+      </div>
+    </div>
+
+    <!-- Library -->
+    <div class="cpane" id="cp-library" hidden>
+      <div class="card">
+        <h2>Catalogue</h2>
+        <div class="search" style="max-width:420px;margin-bottom:12px">
+          <svg class="i"><use href="#i-search"/></svg>
+          <label for="lbSearch" class="sr-only">Search titles</label>
+          <input id="lbSearch" type="search" placeholder="Search title or author">
+        </div>
+        <div id="lbTitles"><div class="skeleton"></div></div>
+      </div>
+      <div class="card">
+        <h2>My loans</h2>
+        <p class="hint">Loans are for 14 days.</p>
+        <div id="lbMine"><div class="skeleton"></div></div>
+      </div>
+      <div class="card staff-only">
+        <h2>Add a title</h2>
+        <form id="lbForm" class="row" novalidate>
+          <div><label for="lbTitle">Title</label><input id="lbTitle" maxlength="200"></div>
+          <div><label for="lbAuthor">Author</label><input id="lbAuthor" maxlength="120"></div>
+          <div><label for="lbCopies">Copies</label><input id="lbCopies" type="number" min="1" max="500" value="1"></div>
+          <div><button class="go" type="submit">Add title</button></div>
+        </form>
+        <h2 style="margin-top:22px">Overdue loans</h2>
+        <div id="lbOverdue"><div class="skeleton"></div></div>
+      </div>
+    </div>
+
+    <!-- Mess -->
+    <div class="cpane" id="cp-mess" hidden>
+      <div class="card">
+        <h2>Menus</h2>
+        <div id="msMenus"><div class="skeleton"></div></div>
+      </div>
+      <div class="card staff-only">
+        <h2>Publish a menu</h2>
+        <form id="msForm" novalidate>
+          <div class="row">
+            <div><label for="msDate">Date</label><input id="msDate" type="date"></div>
+            <div><label for="msMeal">Meal</label>
+              <select id="msMeal"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option></select></div>
+          </div>
+          <label for="msDishes">Dishes <span class="hint">(separate with commas)</span></label>
+          <input id="msDishes" placeholder="Red rice, Ema datshi, Dal">
+          <div class="row">
+            <div><label for="msCatered">Cooked for <span class="hint">(people)</span></label><input id="msCatered" type="number" min="0"></div>
+            <div><label for="msServed">Actually served <span class="hint">(fill in after the meal)</span></label><input id="msServed" type="number" min="0"></div>
+          </div>
+          <button class="go" type="submit">Publish menu</button>
+        </form>
+        <h2 style="margin-top:22px">Food wastage</h2>
+        <div id="msWaste"></div>
+      </div>
+    </div>
+
+    <!-- Events -->
+    <div class="cpane" id="cp-events" hidden>
+      <div class="card">
+        <h2>Upcoming events</h2>
+        <div id="evList"><div class="skeleton"></div></div>
+      </div>
+      <div class="card">
+        <h2 id="evFormTitle">Propose an event</h2>
+        <p class="hint" id="evFormHint">A friendly match, a study group, a club meet-up. The administration checks it first;
+          once approved it appears above for everyone. You can have up to 3 waiting at once.</p>
+        <form id="evForm" novalidate>
+          <div class="row">
+            <div><label for="evTitle">Title</label><input id="evTitle" maxlength="80" placeholder="Friendly futsal: RKA vs HB"></div>
+            <div><label for="evClub">Club or organiser <span class="hint student-only">(optional)</span></label><input id="evClub" maxlength="80"></div>
+          </div>
+          <div class="row">
+            <div><label for="evWhen">Date and time</label><input id="evWhen" type="datetime-local"></div>
+            <div><label for="evVenue">Venue</label><input id="evVenue" maxlength="80" placeholder="Futsal ground"></div>
+          </div>
+          <label for="evDesc">Details <span class="hint">(optional)</span></label>
+          <textarea id="evDesc" maxlength="1000" placeholder="Who it is for, what to bring"></textarea>
+          <label for="evCap">Places <span class="hint" id="evCapHint">(1 to 50)</span></label>
+          <input id="evCap" type="number" min="1" max="50" value="20" style="max-width:160px">
+          <button class="go" type="submit" id="evBtn">Send for approval</button>
+        </form>
+        <div id="evMsg" aria-live="polite"></div>
+      </div>
+      <div class="card">
+        <h2>Events I organise</h2>
+        <div id="evMine"><div class="skeleton"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-feedback" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Your voice</span>
+        <h2>Feedback</h2>
+        <p>Suggestions and complaints about anything that is not a repair. Choose anonymous and your name is never stored.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Send feedback</h2>
+      <form id="fbForm" novalidate>
+        <div class="row">
+          <div><label for="fbCat">About</label>
+            <select id="fbCat">
+              <option value="academic">Academics</option><option value="hostel">Hostel</option>
+              <option value="mess">Mess</option><option value="facilities">Facilities</option>
+              <option value="library">Library</option><option value="other">Other</option>
+            </select></div>
+          <div><label for="fbSubject">Subject</label><input id="fbSubject" maxlength="120"></div>
+        </div>
+        <label for="fbBody">Details</label>
+        <textarea id="fbBody" maxlength="2000"></textarea>
+        <label class="confirm"><input type="checkbox" id="fbAnon"> Send anonymously</label>
+        <button class="go" type="submit">Send</button>
+      </form>
+      <div id="fbMsg" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2>My feedback</h2>
+      <div id="fbMine"><div class="skeleton"></div></div>
+    </div>
+    <div class="card staff-only">
+      <h2>All feedback</h2>
+      <div class="filters" style="grid-template-columns:1fr 1fr">
+        <div><label for="fbStatusF">Status</label>
+          <select id="fbStatusF"><option value="OPEN">Open</option><option value="UNDER_REVIEW">Under review</option>
+            <option value="RESOLVED">Resolved</option><option value="CLOSED">Closed</option><option value="">Everything</option></select></div>
+      </div>
+      <div id="fbAll"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-inbox" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Messages</span>
+        <h2>Inbox</h2>
+        <p>Approvals, attendance warnings, repair assignments and other messages addressed to you.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div id="inList"><div class="skeleton"></div></div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <section id="tab-admin" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Validate</span>
+        <h2>Administration</h2>
+        <p>Check each registration's documents, then approve or reject it. Rejecting releases the seat to the
+          waitlist; the student is notified either way.</p>
+      </div>
+    </div>
+    <div id="adStats" class="stats" style="margin-bottom:18px"></div>
+    <div id="adMsg" aria-live="polite"></div>
+
+    <div class="seg" role="tablist" aria-label="Administration" style="margin-top:14px">
+      <button role="tab" data-pane="regs" aria-selected="true"><svg class="i" style="width:16px;height:16px"><use href="#i-file"/></svg>Registrations <span class="count" id="segRegsCount"></span></button>
+      <button role="tab" data-pane="electives" aria-selected="false"><svg class="i" style="width:16px;height:16px"><use href="#i-enrol"/></svg>Electives</button>
+      <button role="tab" data-pane="events" aria-selected="false"><svg class="i" style="width:16px;height:16px"><use href="#i-campus"/></svg>Event requests <span class="count" id="segEventsCount"></span></button>
+      <button role="tab" data-pane="medical" aria-selected="false"><svg class="i" style="width:16px;height:16px"><use href="#i-attend"/></svg>Medical reports <span class="count" id="segMedCount"></span></button>
+      <button role="tab" data-pane="accounts" aria-selected="false" id="segAccounts" hidden><svg class="i" style="width:16px;height:16px"><use href="#i-users"/></svg>Accounts</button>
+    </div>
+
+    <div class="pane card" id="pane-regs">
+      <div class="filters">
+        <div>
+          <label for="adOff">Elective</label>
+          <select id="adOff"><option value="">All electives</option></select>
+        </div>
+        <div>
+          <label for="adStatus">Status</label>
+          <select id="adStatus">
+            <option value="PENDING">Waiting for review</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="WITHDRAWN">Withdrawn</option>
+            <option value="">Everything</option>
+          </select>
+        </div>
+        <div>
+          <label for="adSearch">Search</label>
+          <div class="search">
+            <svg class="i"><use href="#i-search"/></svg>
+            <input id="adSearch" type="search" placeholder="Name, email or phone">
+          </div>
+        </div>
+      </div>
+      <div id="adRegs"><div class="skeleton"></div></div>
+      <div class="pager" id="adPager"></div>
+    </div>
+
+    <div class="pane card" id="pane-electives" hidden>
+      <h2>Electives</h2>
+      <p class="hint">Capacity can never go below the seats already taken; raising it moves waitlisted students in
+        straight away. A closed elective accepts no new registrations.</p>
+      <div id="adElectives"><div class="skeleton"></div></div>
+    </div>
+
+    <div class="pane card" id="pane-events" hidden>
+      <h2>Event requests</h2>
+      <p class="hint">Events proposed by students. Nothing is shown to the campus until it is approved; a rejection goes back
+        to the organiser with your reason.</p>
+      <div id="adEvents"><div class="skeleton"></div></div>
+      <h2 style="margin-top:26px">Reported events</h2>
+      <p class="hint">Published events that someone has flagged. Taking one down keeps the record and tells the organiser why.</p>
+      <div id="adReported"><div class="skeleton"></div></div>
+    </div>
+
+    <div class="pane card" id="pane-medical" hidden>
+      <h2>Medical reports</h2>
+      <p class="hint">Accepting a report lowers that student's attendance requirement from 90% to 80% for the modules it covers.
+        The student is told either way.</p>
+      <div class="filters" style="grid-template-columns:1fr">
+        <div><label for="adMedStatus">Status</label>
+          <select id="adMedStatus"><option value="PENDING">Waiting for review</option><option value="APPROVED">Accepted</option>
+            <option value="REJECTED">Not accepted</option><option value="">Everything</option></select></div>
+      </div>
+      <div id="adMedical"><div class="skeleton"></div></div>
+    </div>
+
+    <div class="pane card" id="adUsersCard" hidden>
+      <h2>Accounts</h2>
+      <p class="hint">Sysadmin only. You cannot disable yourself or remove your own sysadmin access.</p>
+      <form id="adNewUser" novalidate>
+        <div>
+          <label for="nuName">Full name</label>
+          <input id="nuName" required>
+        </div>
+        <div>
+          <label for="nuUser">Username</label>
+          <input id="nuUser" required>
+        </div>
+        <div>
+          <label for="nuPass">Temporary password</label>
+          <input id="nuPass" type="password" autocomplete="new-password" required>
+        </div>
+        <div>
+          <label for="nuRole">Role</label>
+          <select id="nuRole">
+            <option value="admin-staff">Administration staff</option>
+            <option value="lecturer">Lecturer</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="sysadmin">Sysadmin</option>
+          </select>
+        </div>
+        <div><button class="go" type="submit">Create staff account</button></div>
+      </form>
+      <div id="adUserMsg" aria-live="polite"></div>
+      <div id="adUsers" style="margin-top:16px"><div class="skeleton"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img class="logo" src="/img/cst-logo.jpg" alt="College of Science and Technology crest" width="70" height="70">
+      <div class="wordmark" aria-hidden="true"><span class="w1">smart</span><span class="w2">campus</span><span class="tag">CST<br>RUB</span></div>
+    </div>
+    <div class="foot-addr">
+      College of Science and Technology<br>
+      Royal University of Bhutan<br>
+      Rinchending, Phuentsholing · Bhutan<br>
+      <span class="g">Demonstration system · synthetic data only</span>
+    </div>
+    <div class="foot-badges" aria-hidden="true">
+      <span><svg class="i"><use href="#i-enrol"/></svg></span>
+      <span><svg class="i"><use href="#i-fault"/></svg></span>
+      <span><svg class="i"><use href="#i-attend"/></svg></span>
+    </div>
+  </div>
+</footer>
+
+<div id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<dialog id="rejectDlg">
+  <form method="dialog" id="rejectForm">
+    <h2>Reject registration</h2>
+    <p class="hint" id="rejectWho" style="margin:0 0 6px"></p>
+    <label for="rejectReason">Reason <span class="hint">(sent to the student)</span></label>
+    <textarea id="rejectReason" maxlength="300" placeholder="e.g. Payment receipt does not match the journal number"></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="mini" value="cancel" formnovalidate>Cancel</button>
+      <button class="go danger" value="confirm" style="margin-top:0">Reject and release seat</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="reasonDlg">
+  <form method="dialog">
+    <h2 id="reasonTitle">Give a reason</h2>
+    <p class="hint" id="reasonWho" style="margin:0 0 6px"></p>
+    <label for="reasonText" id="reasonLabel">Reason</label>
+    <textarea id="reasonText" maxlength="300"></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="mini" value="cancel" formnovalidate>Cancel</button>
+      <button class="go danger" value="confirm" id="reasonOk" style="margin-top:0">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+// ---------------------------------------------------------------------
+// Everything below talks to the gateway and nothing else.
+// ---------------------------------------------------------------------
+const GATEWAY = location.port === '8080' || location.protocol === 'file:'
+  ? 'http://127.0.0.1:8080'
+  : location.origin;
+
+let token = null;
+let me = null;
+
+const $ = (id) => document.getElementById(id);
+
+/** One call through the gateway. Attaches the token if we have one. */
+async function api(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = { 'content-type': 'application/json' };
+  if (auth && token) headers.authorization = `Bearer ${token}`;
+  const res = await fetch(`${GATEWAY}${path}`, {
+    method, headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw Object.assign(new Error(data?.message || res.statusText), { status: res.status, data });
+  return data;
+}
+
+const say = (el, text, kind = 'ok') => { $(el).innerHTML = `<div class="msg ${kind}" role="status">${esc(text)}</div>`; };
+const icon = (name, size = 18) => `<svg class="i" style="width:${size}px;height:${size}px"><use href="#i-${name}"/></svg>`;
+
+/** A short-lived notice in the corner, for actions that finished. */
+function toast(text, kind = 'ok') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = text;
+  $('toasts').append(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// ---- theme ------------------------------------------------------------
+// Follows the system by default; the button pins light or dark for this
+// browser. Storage can be unavailable (private windows), so it is optional.
+// The template's look is dark navy and green; light is an option.
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  $('themeBtn').innerHTML = icon(theme === 'light' ? 'moon' : 'sun');
+}
+try { applyTheme(localStorage.getItem('sc-theme')); } catch { applyTheme(null); }
+$('themeBtn').onclick = () => {
+  const current = document.documentElement.dataset.theme || 'dark';
+  const next = current === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try { localStorage.setItem('sc-theme', next); } catch { /* not remembered, still applied */ }
+};
+
+for (const b of document.querySelectorAll('[data-reveal]')) {
+  b.onclick = () => {
+    const input = $(b.dataset.reveal);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  };
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const when = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+// ---- tabs -----------------------------------------------------------
+// Signed out: Electives (the homepage, where anyone can register) and Sign in.
+// Signed in: the five working tabs — Electives is for the public homepage only.
+// Which tabs a person sees depends on their roles. `roles` lists who may see
+// a tab (absent = every signed-in user). The services enforce the same rules;
+// this only keeps the menu to what each person can actually use.
+const STAFF_ROLES = ['sysadmin', 'admin-staff'];
+const TEACHING_ROLES = ['lecturer', ...STAFF_ROLES];
+const MAINT_ROLES = ['maintenance', ...STAFF_ROLES];
+const TABS = [
+  { id: 'login', label: 'Sign in', icon: 'login', when: 'out', load: () => authMode('login') },
+  { id: 'enrol', label: 'Electives', icon: 'enrol', load: loadOfferings, when: 'out' },
+  { id: 'fault', label: 'Report a fault', icon: 'fault', load: loadMyFaults, when: 'in' },
+  { id: 'work', label: 'Work orders', icon: 'work', load: loadWorkOrders, when: 'in', roles: MAINT_ROLES },
+  { id: 'meters', label: 'Meter readings', icon: 'meter', load: loadMeters, when: 'in', roles: MAINT_ROLES },
+  { id: 'attend', label: 'Attendance', icon: 'attend', load: loadAttendance, when: 'in', roles: ['student', ...TEACHING_ROLES] },
+  { id: 'campus', label: 'Campus life', icon: 'campus', load: loadCampus, when: 'in' },
+  { id: 'feedback', label: 'Feedback', icon: 'feedback', load: loadFeedback, when: 'in' },
+  { id: 'inbox', label: 'Inbox', icon: 'inbox', load: loadInbox, when: 'in' },
+  { id: 'analytics', label: 'Analytics', icon: 'analytics', load: loadAnalytics, when: 'in', roles: TEACHING_ROLES },
+  { id: 'admin', label: 'Admin', icon: 'admin', load: loadAdmin, when: 'in', roles: STAFF_ROLES },
+  { id: 'stack', label: 'Platform', icon: 'stack', load: loadStack, when: 'in', roles: ['sysadmin'] },
+];
+const hasAnyRole = (list) => (me?.roles ?? []).some((r) => list.includes(r));
+const isStaffUser = () => hasAnyRole(STAFF_ROLES);
+const isSysadmin = () => hasAnyRole(['sysadmin']);
+const visible = (t) =>
+  (t.when === 'both' || t.when === (token ? 'in' : 'out')) && (!t.roles || hasAnyRole(t.roles));
+
+function renderTabs() {
+  $('tabs').innerHTML = '';
+  for (const t of TABS) {
+    if (!visible(t)) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = `${icon(t.icon)}<span>${esc(t.label)}</span>`;
+    b.onclick = () => show(t.id);
+    b.dataset.tab = t.id;
+    $('tabs').append(b);
+  }
+}
+
+function show(id) {
+  for (const t of TABS) $(`tab-${t.id}`).hidden = t.id !== id;
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.dataset.tab === id));
+  if (id === 'enrol') closeRegistration();
+  window.scrollTo({ top: 0 });
+  TABS.find((t) => t.id === id)?.load?.();
+}
+
+// ---- auth -----------------------------------------------------------
+// One "Sign in" page: signing in and creating an account are two modes of it.
+function authMode(mode) {
+  $('loginForm').hidden = mode !== 'login';
+  $('signupForm').hidden = mode !== 'signup';
+  (mode === 'login' ? $('u') : $('suName')).focus({ preventScroll: true });
+}
+for (const a of document.querySelectorAll('[data-mode]')) a.onclick = () => authMode(a.dataset.mode);
+
+async function signIn(username, password) {
+  const out = await api('/api/auth/login', { method: 'POST', auth: false, body: { username, password } });
+  token = out.token;
+  me = out.user;
+  const initials = me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const ROLE_NAMES = { sysadmin: 'Administrator', 'admin-staff': 'Administration', lecturer: 'Lecturer',
+    maintenance: 'Maintenance', student: 'Student' };
+  $('who').innerHTML = `<div class="avatar" aria-hidden="true">${esc(initials)}</div>
+    <div class="who-text"><b>${esc(me.name)}</b><small>${esc(ROLE_NAMES[me.roles[0]] ?? me.roles[0])}</small></div>`;
+  document.body.classList.add('signed-in');
+  document.body.classList.toggle('role-staff', isStaffUser());
+  document.body.classList.toggle('role-teaching', hasAnyRole(TEACHING_ROLES));
+  $('signOut').hidden = false;
+  renderTabs();
+  // Each role lands where its work is.
+  show(isStaffUser() ? 'admin' : hasAnyRole(['maintenance']) ? 'work'
+    : hasAnyRole(['lecturer']) ? 'attend' : 'fault');
+  refreshInboxBadge();
+  toast(`Signed in as ${me.name}.`);
+}
+
+$('loginForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  $('loginBtn').disabled = true;
+  $('loginMsg').innerHTML = '';
+  try {
+    await signIn($('u').value.trim(), $('p').value);
+    $('p').value = '';
+  } catch (err) {
+    say('loginMsg', err.status === 401 ? 'Wrong username or password.' : err.message, 'bad');
+  } finally {
+    $('loginBtn').disabled = false;
+  }
+};
+
+$('signupForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const name = $('suName').value.trim();
+  const studentId = $('suSid').value.trim();
+  const username = $('suUser').value.trim().toLowerCase();
+  const password = $('suPass').value;
+  const problems = [];
+  if (name.length < 2) problems.push('your full name');
+  if (!/^\d{8}$/.test(studentId)) problems.push('your 8-digit student number');
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) problems.push('a username of 3–30 letters, numbers, dots, dashes or underscores');
+  if (password.length < 6) problems.push('a password of at least 6 characters');
+  else if (password !== $('suPass2').value) problems.push('the same password twice');
+  if (problems.length) return say('signupMsg', `Please provide ${problems.join(', ')}.`, 'bad');
+
+  $('signupBtn').disabled = true;
+  try {
+    await api('/api/auth/register', { method: 'POST', auth: false, body: { name, studentId, username, password } });
+    $('signupForm').reset();
+    await signIn(username, password);
+    say('faultMsg', `Welcome, ${name}. Your account is ready.`, 'ok');
+  } catch (err) {
+    const kind = err.data?.error;
+    say('signupMsg',
+      kind === 'USERNAME_TAKEN' ? 'That username is taken — try another.'
+      : kind === 'STUDENT_EXISTS' ? 'An account already exists for that student number. Sign in instead.'
+      : err.message, 'bad');
+  } finally { $('signupBtn').disabled = false; }
+};
+
+$('signOut').onclick = () => {
+  token = null; me = null;
+  $('who').innerHTML = '';
+  document.body.classList.remove('signed-in', 'role-staff', 'role-teaching');
+  $('signOut').hidden = true;
+  // Forget the previous person's place and data, so the next sign-in starts
+  // clean (stale content from a staff session was shown to a student).
+  cpane = 'hostel';
+  adPage = 0;
+  adPane = 'regs';
+  for (const id of ['hsMine', 'hsAll', 'lbMine', 'lbOverdue', 'fbMine', 'fbAll', 'inList', 'attendOut', 'atRoster', 'atRisk', 'myFaults',
+    'evList', 'evMine', 'medMine', 'adEvents', 'adReported', 'adMedical']) {
+    $(id).innerHTML = '<div class="skeleton"></div>';
+  }
+  resetRegistration();
+  for (const id of ['enrolMsg', 'evMsg', 'medMsg', 'faultMsg']) $(id).innerHTML = '';
+  renderTabs();
+  show('login');
+  toast('Signed out.');
+};
+
+$('probeBtn').onclick = async () => {
+  const held = token; token = null;
+  try {
+    await api('/api/work-orders');
+    say('probeOut', 'Unexpected: the request succeeded without a token.', 'bad');
+  } catch (err) {
+    say('probeOut', `${err.status} ${err.data?.error ?? ''} — ${err.message}`, 'ok');
+  } finally { token = held; }
+};
+
+// ---- faults ---------------------------------------------------------
+$('faultBtn').onclick = async () => {
+  const description = $('fdesc').value.trim();
+  if (description.length < 5) return say('faultMsg', 'Please describe the fault in a few words.', 'bad');
+  $('faultBtn').disabled = true;
+  try {
+    const fault = await api('/api/faults', {
+      method: 'POST',
+      body: {
+        category: $('fcat').value, block: $('fblock').value,
+        room: $('froom').value.trim() || null, description,
+      },
+    });
+    say('faultMsg', `Recorded as ${fault.id}, priority ${fault.priority}. A work order is being raised.`, 'ok');
+    toast(`Fault ${fault.id} reported.`);
+    $('fdesc').value = '';
+    setTimeout(loadMyFaults, 600);
+  } catch (err) {
+    say('faultMsg', err.message, 'bad');
+  } finally { $('faultBtn').disabled = false; }
+};
+
+// A fault follows its work order: reported → technician assigned → being
+// repaired → fixed. The service records each step; this draws them.
+const FAULT_STEPS = ['Reported', 'Technician assigned', 'Being repaired', 'Fixed'];
+const FAULT_RANK = { REPORTED: 0, ACKNOWLEDGED: 1, IN_PROGRESS: 2, RESOLVED: 3, CLOSED: 3 };
+const FAULT_LABEL = { REPORTED: ['Reported', 'warn'], ACKNOWLEDGED: ['Assigned', ''], IN_PROGRESS: ['Being repaired', ''],
+  RESOLVED: ['Fixed', 'ok'], CLOSED: ['Closed', 'ok'], CANCELLED: ['Cancelled', 'bad'] };
+const capital = (s) => String(s ?? '').charAt(0).toUpperCase() + String(s ?? '').slice(1);
+
+function faultCard(f) {
+  const [label, kind] = FAULT_LABEL[f.status] ?? [f.status, ''];
+  const rank = FAULT_RANK[f.status];
+  const history = [...(f.history ?? [])].reverse();
+  const progress = f.status === 'CANCELLED'
+    ? `<div class="msg bad" style="margin-top:12px">${esc(history[0]?.note ?? 'This repair was cancelled.')}</div>`
+    : `<ol class="steps" aria-label="Progress: ${esc(label)}">${FAULT_STEPS.map((s, i) =>
+        `<li class="${i <= rank ? 'done' : ''} ${i === rank ? 'now' : ''}">${s}</li>`).join('')}</ol>`;
+  return `<article class="fault-item">
+    <div class="fault-top">
+      <div><span class="what">${esc(capital(f.category))} · ${esc(f.block)}${f.room ? ` ${esc(f.room)}` : ''}</span><br>
+        <small><code>${esc(f.id)}</code> · reported ${when(f.createdAt)}${f.workOrderId ? ` · work order <code>${esc(f.workOrderId)}</code>` : ''}</small></div>
+      <div class="actions">${pill(f.priority, { HIGH: 'bad', MEDIUM: 'warn', LOW: '' }[f.priority])}
+        <span class="pill ${kind}">${esc(label)}</span></div>
+    </div>
+    <p class="fault-desc">${esc(f.description)}</p>
+    ${progress}
+    ${history.length ? `<details class="history"><summary>History (${history.length})</summary><ol class="timeline">${
+      history.map((h) => `<li>${esc(h.note ?? human(h.status))}<small>${when(h.at)}</small></li>`).join('')}</ol></details>` : ''}
+  </article>`;
+}
+
+async function loadMyFaults() {
+  try {
+    const rows = await api('/api/faults?mine=true');
+    $('myFaults').innerHTML = rows.length
+      ? `<div class="fault-list">${rows.slice(0, 20).map(faultCard).join('')}</div>`
+      : '<div class="empty">Nothing reported yet.</div>';
+  } catch (err) { $('myFaults').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+$('faultRefresh').onclick = loadMyFaults;
+
+// ---- work orders ----------------------------------------------------
+async function loadWorkOrders() {
+  try {
+    const [orders, stats] = await Promise.all([
+      api('/api/work-orders'), api('/api/work-orders/stats/summary'),
+    ]);
+    $('woStats').innerHTML = [
+      stat(stats.total, 'orders'), stat(stats.open, 'open', 'warn'),
+      stat(stats.resolved, 'resolved', 'ok'),
+      stat(hours(stats.meanResolutionHours), 'mean repair time'),
+    ].join('');
+
+    const now = Date.now();
+    $('woList').innerHTML = orders.length ? table(
+      ['Ref', 'Work', 'Priority', 'Status', 'Assigned to', 'SLA due', ''],
+      orders.map((o) => {
+        const late = Date.parse(o.slaDueAt) < now && !['RESOLVED', 'CLOSED'].includes(o.status);
+        return [
+          `<code>${esc(o.id)}</code>`, esc(o.title),
+          pill(o.priority, { HIGH: 'bad', MEDIUM: 'warn', LOW: '' }[o.priority]),
+          pill(o.status, o.status === 'RESOLVED' ? 'ok' : o.status === 'NEW' ? 'warn' : ''),
+          esc(o.assignee ?? '—'),
+          late ? `<span class="pill bad">overdue</span>` : when(o.slaDueAt),
+          actions(o),
+        ];
+      })
+    ) : '<div class="empty">No work orders. Report a fault and one appears here.</div>';
+
+    for (const btn of $('woList').querySelectorAll('[data-act]')) {
+      btn.onclick = () => advance(btn.dataset.id, btn.dataset.act, btn.dataset.to);
+    }
+  } catch (err) { $('woList').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+function actions(o) {
+  const b = (act, to, label) =>
+    `<button class="mini" data-act="${act}" data-to="${to}" data-id="${o.id}">${label}</button>`;
+  if (o.status === 'NEW') return b('assign', '', 'Assign to me');
+  if (o.status === 'ASSIGNED') return b('status', 'IN_PROGRESS', 'Start work');
+  if (o.status === 'IN_PROGRESS') return b('status', 'RESOLVED', 'Mark resolved');
+  return '';
+}
+
+async function advance(id, act, to) {
+  try {
+    if (act === 'assign') {
+      await api(`/api/work-orders/${id}/assign`, { method: 'PATCH', body: { assignee: me.username } });
+    } else {
+      await api(`/api/work-orders/${id}/status`, { method: 'PATCH', body: { status: to } });
+    }
+    loadWorkOrders();
+  } catch (err) {
+    // An illegal transition is refused by the service, not by this page.
+    toast(err.message, 'bad');
+  }
+}
+
+// ---- enrolment ------------------------------------------------------
+let electives = [];          // [{ ...offering, seats }]
+let electiveFilter = 'all';
+
+async function loadOfferings() {
+  try {
+    const offerings = await api('/api/offerings');
+    const seats = await Promise.all(offerings.map((o) => api(`/api/offerings/${o.id}/seats`)));
+    electives = offerings.map((o, i) => ({ ...o, seats: seats[i] }));
+    renderElectives();
+
+    $('rOffering').innerHTML = electives.map((o) =>
+      `<option value="${esc(o.id)}">${esc(o.title)}${o.seats.remaining === 0 ? ' — full, waitlist' : ''}</option>`
+    ).join('');
+    if (token) loadMyEnrolments();
+  } catch (err) { $('offerings').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+function electiveState(o) {
+  if (o.open === false) return { label: 'Closed', kind: 'bad', full: true, closed: true };
+  if (o.seats.remaining === 0) return { label: 'Full · waitlist', kind: 'bad', full: true };
+  if (o.seats.remaining <= 5) return { label: `${o.seats.remaining} left`, kind: 'warn', full: false };
+  return { label: 'Open', kind: 'ok', full: false };
+}
+
+function renderElectives() {
+  const q = $('elSearch').value.trim().toLowerCase();
+  const rows = electives.filter((o) => {
+    const st = electiveState(o);
+    return (!q || o.title.toLowerCase().includes(q)) &&
+      (electiveFilter === 'all' || (electiveFilter === 'open' ? !st.full : st.full));
+  });
+  $('offerings').innerHTML = rows.length ? rows.map((o) => {
+    const s = o.seats, st = electiveState(o);
+    const pct = Math.min(100, Math.round((s.taken / s.capacity) * 100));
+    const bar = st.full ? 'var(--bad)' : st.kind === 'warn' ? 'var(--warn)' : 'var(--accent)';
+    return `<article class="elective">
+      <div class="elective-top"><h3>${esc(o.title)}</h3>${pill(st.label, st.kind)}</div>
+      <div>
+        <div class="seats"><span><b>${s.taken}</b> of ${s.capacity} seats taken</span>
+          <span>${s.waitlisted ? `${s.waitlisted} waiting` : `${s.remaining} free`}</span></div>
+        <div class="seatbar" style="margin-top:8px" role="img" aria-label="${pct}% full"><i style="width:${pct}%;background:${bar}"></i></div>
+      </div>
+      ${st.closed
+        ? '<button class="go secondary" type="button" disabled>Registration closed</button>'
+        : `<button class="go ${st.full ? 'secondary' : ''}" type="button" data-offering="${esc(o.id)}">
+             ${st.full ? 'Join the waitlist' : 'Register'}</button>`}
+    </article>`;
+  }).join('') : '<div class="empty" style="grid-column:1/-1">No electives match.</div>';
+
+  for (const btn of $('offerings').querySelectorAll('[data-offering]')) {
+    btn.onclick = () => openRegistration(btn.dataset.offering);
+  }
+}
+$('elSearch').oninput = renderElectives;
+for (const c of document.querySelectorAll('[data-filter]')) {
+  c.onclick = () => {
+    electiveFilter = c.dataset.filter;
+    for (const o of document.querySelectorAll('[data-filter]')) o.setAttribute('aria-pressed', String(o === c));
+    renderElectives();
+  };
+}
+
+// ---- elective registration ------------------------------------------
+const MAX_FILE = 2 * 1024 * 1024;
+const FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+
+// Registration needs no account: anyone can open the form from the homepage.
+function openRegistration(offeringId) {
+  $('electiveList').hidden = true;
+  $('regView').hidden = false;
+  $('rOffering').value = offeringId;
+  if (!$('rName').value && me?.name) $('rName').value = me.name;
+  $('regMsg').innerHTML = '';
+  clearFieldErrors();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('rName').focus({ preventScroll: true });
+}
+
+function closeRegistration() {
+  $('regView').hidden = true;
+  $('electiveList').hidden = false;
+}
+
+function resetRegistration() {
+  $('regForm').reset();
+  clearFieldErrors();
+  for (const [input, name] of [['rPayFile', 'rPayFileName'], ['rDrugFile', 'rDrugFileName']]) showFile(input, name);
+  closeRegistration();
+}
+
+$('regBack').onclick = closeRegistration;
+$('regCancel').onclick = resetRegistration;
+
+/** File boxes: show the chosen file, and accept drag-and-drop. */
+function showFile(inputId, nameId) {
+  const f = $(inputId).files[0];
+  const drop = $(inputId).closest('.drop');
+  drop.classList.toggle('has-file', Boolean(f));
+  $(nameId).textContent = f ? `${f.name} · ${(f.size / 1024).toFixed(0)} KB` : 'Choose or drop a file';
+  drop.querySelector('use').setAttribute('href', f ? '#i-file' : '#i-upload');
+}
+for (const [inputId, nameId] of [['rPayFile', 'rPayFileName'], ['rDrugFile', 'rDrugFileName'], ['medFile', 'medFileName']]) {
+  const input = $(inputId), drop = input.closest('.drop');
+  input.onchange = () => { showFile(inputId, nameId); clearFieldError(drop); };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave = () => drop.classList.remove('drag');
+  drop.ondrop = (e) => {
+    e.preventDefault(); drop.classList.remove('drag');
+    if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; input.onchange(); }
+  };
+}
+
+/** Per-field errors, shown under the field that is wrong. */
+function fieldError(el, text) {
+  el.setAttribute('aria-invalid', 'true');
+  const anchor = el.closest('.drop, .choices') ?? el;
+  const note = document.createElement('div');
+  note.className = 'field-err';
+  note.textContent = text;
+  anchor.after(note);
+}
+function clearFieldError(el) {
+  el.removeAttribute('aria-invalid');
+  const anchor = el.closest('.drop, .choices') ?? el;
+  if (anchor.nextElementSibling?.classList.contains('field-err')) anchor.nextElementSibling.remove();
+}
+function clearFieldErrors() {
+  for (const n of $('regForm').querySelectorAll('.field-err')) n.remove();
+  for (const n of $('regForm').querySelectorAll('[aria-invalid]')) n.removeAttribute('aria-invalid');
+}
+for (const id of ['rName', 'rEmail', 'rPhone', 'rYear', 'rPayRef']) $(id).addEventListener('input', () => clearFieldError($(id)));
+for (const r of document.querySelectorAll('input[name="rType"]')) r.addEventListener('change', () => clearFieldError($('rTypeGroup')));
+
+/** Same rules as src/shared/registration.js, so most mistakes are caught before upload. */
+function checkForm() {
+  const problems = [];
+  const bad = (el, text) => problems.push([el, text]);
+  if ($('rName').value.trim().length < 2) bad($('rName'), 'Enter your full name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('rEmail').value.trim())) bad($('rEmail'), 'Enter a valid email address.');
+  if (!/^(\+975)?(16|17|77)\d{6}$/.test($('rPhone').value.replace(/[\s-]/g, ''))) {
+    bad($('rPhone'), 'Enter an 8-digit mobile number, e.g. 17123456.');
+  }
+  if (!$('rYear').value) bad($('rYear'), 'Choose your year of study.');
+  if (!document.querySelector('input[name="rType"]:checked')) bad($('rTypeGroup'), 'Choose fresher or repeater.');
+  if ($('rPayRef').value.trim().length < 4) bad($('rPayRef'), 'Enter the payment reference or journal number.');
+  for (const [id, what] of [['rPayFile', 'payment receipt'], ['rDrugFile', 'drug test report']]) {
+    const f = $(id).files[0], drop = $(id).closest('.drop');
+    if (!f) bad(drop, `Upload the ${what}.`);
+    else if (f.size > MAX_FILE) bad(drop, `The ${what} is ${(f.size / 1048576).toFixed(1)} MB; the limit is 2 MB.`);
+    else if (!FILE_TYPES.includes(f.type)) bad(drop, `The ${what} must be a PDF, JPG or PNG.`);
+  }
+  if (!$('rConfirm').checked) bad($('rConfirm').closest('label'), 'Tick to confirm the details are correct.');
+  return problems;
+}
+
+const toBase64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(',')[1]);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(file);
+});
+
+/** Uploads a private document to the media service; returns its id. */
+async function uploadPrivate(file, linkedTo) {
+  const meta = await api('/api/media', {
+    method: 'POST',
+    body: { filename: file.name, contentType: file.type, data: await toBase64(file), sensitive: true, linkedTo },
+  });
+  return meta.id;
+}
+
+$('regForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  clearFieldErrors();
+  const problems = checkForm();
+  if (problems.length) {
+    for (const [el, text] of problems) fieldError(el, text);
+    say('regMsg', `Please fix ${problems.length === 1 ? 'the highlighted field' : `the ${problems.length} highlighted fields`}.`, 'bad');
+    (problems[0][0].querySelector?.('input') ?? problems[0][0]).focus?.();
+    problems[0][0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  $('regBtn').disabled = true;
+  const original = $('regBtn').textContent;
+  try {
+    $('regBtn').textContent = 'Uploading documents…';
+    $('regMsg').innerHTML = '';
+    const offeringId = $('rOffering').value;
+    const receiptId = await uploadPrivate($('rPayFile').files[0], `REG:${offeringId}:receipt`);
+    const drugTestReportId = await uploadPrivate($('rDrugFile').files[0], `REG:${offeringId}:drug-test`);
+
+    $('regBtn').textContent = 'Claiming your seat…';
+    const e = await api(`/api/offerings/${encodeURIComponent(offeringId)}/registrations`, {
+      method: 'POST',
+      body: {
+        registration: {
+          fullName: $('rName').value, email: $('rEmail').value, phone: $('rPhone').value,
+          studentType: document.querySelector('input[name="rType"]:checked').value,
+          year: Number($('rYear').value),
+          payment: { reference: $('rPayRef').value, receiptId },
+          drugTestReportId,
+        },
+      },
+    });
+    const title = $('rOffering').selectedOptions[0]?.textContent ?? e.offeringId;
+    resetRegistration();
+    say('enrolMsg', `Registered for ${title}. Your reference is ${e.id} — please keep it. The administration will review your documents.`, 'ok');
+    toast(`Registration ${e.id} submitted.`);
+    loadOfferings();
+  } catch (err) {
+    const kind = err.data?.error;
+    if (kind === 'OFFERING_FULL') {
+      resetRegistration();
+      say('enrolMsg', `${err.message} Your registration is kept and you will get the next free seat.`, 'warn');
+      loadOfferings();
+    } else {
+      say('regMsg',
+        kind === 'ALREADY_ENROLLED' ? 'This email is already registered for this elective.'
+        : kind === 'REGISTRATION_CLOSED' ? 'Registration for this elective has just been closed.'
+        : err.message, 'bad');
+    }
+  } finally { $('regBtn').disabled = false; $('regBtn').textContent = original; }
+};
+
+/** Opens a private document (needs the token, so not a plain link). */
+async function viewDocument(id, msgEl = 'enrolMsg') {
+  try {
+    const res = await fetch(`${GATEWAY}/api/media/${encodeURIComponent(id)}/content`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      throw new Error(res.status === 403 ? 'This document is private.'
+        : res.status === 404 ? 'Document not found (synthetic seed data has no real file).' : res.statusText);
+    }
+    window.open(URL.createObjectURL(await res.blob()), '_blank');
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+// ---- administration ---------------------------------------------------
+let adOfferings = [];
+let adRegistrations = [];
+
+// Sub-tabs: Registrations / Electives / Accounts (the last for sysadmins only).
+let adPane = 'regs';
+function showPane(name) {
+  if (name === 'accounts' && !isSysadmin()) name = 'regs';
+  adPane = name;
+  $('pane-regs').hidden = name !== 'regs';
+  $('pane-electives').hidden = name !== 'electives';
+  $('pane-events').hidden = name !== 'events';
+  $('pane-medical').hidden = name !== 'medical';
+  $('adUsersCard').hidden = name !== 'accounts';
+  for (const b of document.querySelectorAll('[data-pane]')) b.setAttribute('aria-selected', String(b.dataset.pane === name));
+}
+for (const b of document.querySelectorAll('[data-pane]')) b.onclick = () => showPane(b.dataset.pane);
+
+const PAGE_SIZE = 15;
+let adPage = 0;
+
+async function loadAdmin() {
+  $('segAccounts').hidden = !isSysadmin();
+  showPane(adPane);
+  try {
+    const [stats, offerings, regs] = await Promise.all([
+      api('/api/enrolments/stats/summary'), api('/api/offerings'), api('/api/enrolments'),
+    ]);
+    adOfferings = offerings;
+    adRegistrations = regs;
+    $('adStats').innerHTML = [
+      stat(stats.pendingReview, 'waiting for review', 'warn'), stat(stats.approved, 'approved', 'ok'),
+      stat(stats.rejected, 'rejected', 'bad'), stat(stats.waitlisted, 'on waitlists'),
+    ].join('');
+    $('segRegsCount').textContent = stats.pendingReview ? String(stats.pendingReview) : '';
+    const keep = $('adOff').value;
+    $('adOff').innerHTML = '<option value="">All electives</option>' +
+      offerings.map((o) => `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join('');
+    $('adOff').value = keep;
+    renderAdminRegistrations();
+    renderAdminElectives();
+    if (isSysadmin()) loadAdminUsers();
+  } catch (err) { say('adMsg', err.message, 'bad'); }
+  loadAdminEvents();
+  loadAdminMedical();
+}
+
+// ---- admin: event requests ---------------------------------------------
+async function loadAdminEvents() {
+  try {
+    const [pending, reported] = await Promise.all([api('/api/events?status=PENDING'), api('/api/events/reported')]);
+    $('segEventsCount').textContent = pending.length + reported.length ? String(pending.length + reported.length) : '';
+    $('adEvents').innerHTML = pending.length ? table(['Event', 'Organiser', 'When', 'Where', 'Places', ''],
+      pending.map((e) => [
+        `<b>${esc(e.title)}</b>${e.description ? `<br><small>${esc(e.description)}</small>` : ''}`,
+        esc(e.organiser?.username ?? '—'), when(e.startsAt), esc(e.venue ?? '—'), e.capacity,
+        `<div class="actions"><button class="mini ok" type="button" data-evok="${esc(e.id)}">Approve</button>
+         <button class="mini bad" type="button" data-evno="${esc(e.id)}">Reject</button></div>`,
+      ])) : '<div class="empty">No events waiting for approval.</div>';
+
+    const reasons = await Promise.all(reported.map((e) => api(`/api/events/${e.id}/reports`).catch(() => [])));
+    $('adReported').innerHTML = reported.length ? table(['Event', 'Organiser', 'Reports', ''],
+      reported.map((e, i) => [
+        `<b>${esc(e.title)}</b><br><small>${when(e.startsAt)}</small>`,
+        esc(e.organiser?.username ?? '—'),
+        `<b>${e.reportCount}</b><br><small>${reasons[i].slice(0, 3).map((r) => esc(r.reason)).join('<br>')}</small>`,
+        `<button class="mini bad" type="button" data-evdown="${esc(e.id)}">Take down</button>`,
+      ])) : '<div class="empty">No published event has been reported.</div>';
+
+    const title = (id) => [...pending, ...reported].find((e) => e.id === id)?.title ?? id;
+    for (const b of $('adEvents').querySelectorAll('[data-evok]')) b.onclick = () => reviewEvent(b.dataset.evok, 'APPROVED');
+    for (const b of $('adEvents').querySelectorAll('[data-evno]')) {
+      b.onclick = async () => {
+        const reason = await askReason({ title: 'Reject this event', who: title(b.dataset.evno),
+          label: 'Reason (sent to the organiser)', placeholder: 'e.g. The ground is booked that day', confirmText: 'Reject' });
+        if (reason) reviewEvent(b.dataset.evno, 'REJECTED', reason);
+      };
+    }
+    for (const b of $('adReported').querySelectorAll('[data-evdown]')) {
+      b.onclick = () => takeDownEvent(b.dataset.evdown, title(b.dataset.evdown), loadAdminEvents);
+    }
+  } catch (err) { $('adEvents').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+async function reviewEvent(id, decision, reason) {
+  try {
+    await api(`/api/events/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision, reason } });
+    toast(decision === 'APPROVED' ? 'Event approved and published. The organiser has been told.' : 'Event rejected. The organiser has been told why.');
+    loadAdminEvents();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+// ---- admin: medical reports ----------------------------------------------
+async function loadAdminMedical() {
+  try {
+    const [all, students] = await Promise.all([api('/api/attendance/medical'), api('/api/students').catch(() => [])]);
+    const pendingCount = all.filter((m) => m.status === 'PENDING').length;
+    $('segMedCount').textContent = pendingCount ? String(pendingCount) : '';
+    const status = $('adMedStatus').value;
+    const rows = all.filter((m) => !status || m.status === status);
+    const nameOf = (sid) => students.find((s) => s.studentId === sid)?.name;
+    const MED = { PENDING: ['Waiting', 'warn'], APPROVED: ['Accepted', 'ok'], REJECTED: ['Not accepted', 'bad'] };
+    $('adMedical').innerHTML = rows.length ? table(['Ref', 'Student', 'Covers', 'Dates', 'Note', 'Report', 'Status', ''],
+      rows.map((m) => [
+        `<code>${esc(m.id)}</code><br><small>${when(m.createdAt)}</small>`,
+        `${esc(nameOf(m.studentId) ?? '')}<br><small>${esc(m.studentId)}</small>`,
+        esc(m.moduleCode ?? 'All modules'),
+        m.from || m.to ? `${esc(m.from ?? '…')} to ${esc(m.to ?? '…')}` : '—',
+        esc(m.note ?? '—'),
+        m.documentId ? `<button class="mini" type="button" data-doc="${esc(m.documentId)}">Open</button>` : '—',
+        `<span class="pill ${MED[m.status]?.[1] ?? ''}">${esc(MED[m.status]?.[0] ?? m.status)}</span>` +
+          (m.review?.reason ? `<br><small>${esc(m.review.reason)}</small>` : ''),
+        m.status === 'PENDING' ? `<div class="actions"><button class="mini ok" type="button" data-medok="${esc(m.id)}">Accept</button>
+          <button class="mini bad" type="button" data-medno="${esc(m.id)}">Reject</button></div>` : '',
+      ])) : '<div class="empty">No medical reports with this status.</div>';
+    for (const b of $('adMedical').querySelectorAll('[data-doc]')) b.onclick = () => viewDocument(b.dataset.doc, 'adMsg');
+    for (const b of $('adMedical').querySelectorAll('[data-medok]')) b.onclick = () => reviewMedical(b.dataset.medok, 'APPROVED');
+    for (const b of $('adMedical').querySelectorAll('[data-medno]')) {
+      b.onclick = async () => {
+        const reason = await askReason({ title: 'Reject this medical report', who: b.dataset.medno,
+          label: 'Reason (sent to the student)', placeholder: 'e.g. The report is not signed by a doctor', confirmText: 'Reject' });
+        if (reason) reviewMedical(b.dataset.medno, 'REJECTED', reason);
+      };
+    }
+  } catch (err) { $('adMedical').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+$('adMedStatus').onchange = loadAdminMedical;
+async function reviewMedical(id, decision, reason) {
+  try {
+    await api(`/api/attendance/medical/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision, reason } });
+    toast(decision === 'APPROVED' ? `${id} accepted. The student now needs 80%.` : `${id} rejected. The student has been told why.`);
+    loadAdminMedical();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+const reviewStatus = (e) => (e.status === 'CONFIRMED' ? (e.review?.status ?? 'PENDING') : e.status);
+const titleOf = (id) => adOfferings.find((o) => o.id === id)?.title ?? id;
+
+function renderAdminRegistrations() {
+  const off = $('adOff').value, status = $('adStatus').value;
+  const q = $('adSearch').value.trim().toLowerCase();
+  const rows = adRegistrations.filter((e) =>
+    (!off || e.offeringId === off) && (!status || reviewStatus(e) === status) &&
+    (!q || [e.registration?.fullName, e.registration?.email, e.registration?.phone]
+      .some((v) => String(v ?? '').toLowerCase().includes(q))));
+
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  adPage = Math.min(adPage, pages - 1);
+  const page = rows.slice(adPage * PAGE_SIZE, (adPage + 1) * PAGE_SIZE);
+  const LABELS = { PENDING: 'Waiting', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
+  const pillFor = (s) => pill(LABELS[s] ?? s, { APPROVED: 'ok', REJECTED: 'bad', PENDING: 'warn' }[s] ?? '');
+  $('adRegs').innerHTML = rows.length ? table(
+    ['Ref', 'Student', 'Elective', 'Year', 'Payment', 'Documents', 'Status', ''],
+    page.map((e) => {
+      const r = e.registration ?? {};
+      const s = reviewStatus(e);
+      const docs = r.drugTestReportId
+        ? `<div class="actions"><button class="mini" data-doc="${esc(r.payment?.receiptId)}">Receipt</button>
+           <button class="mini" data-doc="${esc(r.drugTestReportId)}">Drug test</button></div>` : '—';
+      const act = e.status !== 'CONFIRMED' ? '' : `<div class="actions">
+          ${s !== 'APPROVED' ? `<button class="mini ok" data-approve="${esc(e.id)}">Approve</button>` : ''}
+          <button class="mini bad" data-reject="${esc(e.id)}">Reject</button></div>`;
+      return [
+        `<code>${esc(e.id)}</code>`,
+        `${esc(r.fullName ?? '—')}<br><small>${esc(r.email ?? '')} · ${esc(r.phone ?? '')}</small>`,
+        esc(titleOf(e.offeringId)),
+        r.year ? `${ordinal(r.year)}<br><small>${esc(r.studentType)}</small>` : '—',
+        esc(r.payment?.reference ?? '—'),
+        docs,
+        pillFor(s) + (e.review?.reason ? `<br><small>${esc(e.review.reason)}</small>` : ''),
+        act,
+      ];
+    })
+  ) : '<div class="empty">No registrations match these filters.</div>';
+
+  $('adPager').innerHTML = rows.length > PAGE_SIZE
+    ? `<span>Showing ${adPage * PAGE_SIZE + 1}–${Math.min(rows.length, (adPage + 1) * PAGE_SIZE)} of ${rows.length}</span>
+       <span class="actions"><button class="mini" type="button" data-page="-1" ${adPage === 0 ? 'disabled' : ''}>Previous</button>
+       <button class="mini" type="button" data-page="1" ${adPage >= pages - 1 ? 'disabled' : ''}>Next</button></span>`
+    : rows.length ? `<span>${rows.length} registration${rows.length === 1 ? '' : 's'}</span>` : '';
+  for (const b of $('adPager').querySelectorAll('[data-page]')) {
+    b.onclick = () => { adPage += Number(b.dataset.page); renderAdminRegistrations(); $('pane-regs').scrollIntoView({ block: 'start' }); };
+  }
+
+  for (const b of $('adRegs').querySelectorAll('[data-doc]')) b.onclick = () => viewDocument(b.dataset.doc, 'adMsg');
+  for (const b of $('adRegs').querySelectorAll('[data-approve]')) b.onclick = () => review(b.dataset.approve, 'APPROVED');
+  for (const b of $('adRegs').querySelectorAll('[data-reject]')) b.onclick = () => askReject(b.dataset.reject);
+}
+const refilter = () => { adPage = 0; renderAdminRegistrations(); };
+for (const id of ['adOff', 'adStatus']) $(id).onchange = refilter;
+$('adSearch').oninput = refilter;
+
+async function review(id, decision, reason) {
+  try {
+    await api(`/api/enrolments/${encodeURIComponent(id)}/review`, { method: 'PATCH', body: { decision, reason } });
+    toast(decision === 'APPROVED'
+      ? `${id} approved. The student has been notified.`
+      : `${id} rejected. The seat went to the waitlist and the student has been notified.`);
+    loadAdmin();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+function askReject(id) {
+  const e = adRegistrations.find((x) => x.id === id);
+  $('rejectWho').textContent = `${e?.registration?.fullName ?? id} — ${titleOf(e?.offeringId)}`;
+  $('rejectReason').value = '';
+  $('rejectDlg').returnValue = '';
+  $('rejectDlg').onclose = () => {
+    if ($('rejectDlg').returnValue !== 'confirm') return;
+    const reason = $('rejectReason').value.trim();
+    if (reason.length < 3) return toast('A rejection needs a reason the student can act on.', 'bad');
+    review(id, 'REJECTED', reason);
+  };
+  $('rejectDlg').showModal();
+  $('rejectReason').focus();
+}
+
+function renderAdminElectives() {
+  $('adElectives').innerHTML = table(
+    ['Elective', 'Seats taken', 'Capacity', 'Waitlist', 'Registration', ''],
+    adOfferings.map((o) => [
+      `<b>${esc(o.title)}</b>`,
+      `${o.seatsTaken} <small>of ${o.capacity}</small><div class="seatbar" style="margin-top:6px;width:110px"><i style="width:${Math.min(100, Math.round(o.seatsTaken / o.capacity * 100))}%"></i></div>`,
+      `<input class="cap" type="number" min="${Math.max(1, o.seatsTaken)}" max="500" value="${o.capacity}" data-cap="${esc(o.id)}" aria-label="Capacity for ${esc(o.title)}">`,
+      `${o.waitlist.length}`,
+      o.open === false ? pill('Closed', 'bad') : pill('Open', 'ok'),
+      `<div class="actions"><button class="mini" data-save="${esc(o.id)}">Save capacity</button>
+       <button class="mini" data-toggle="${esc(o.id)}" data-open="${o.open === false ? 'true' : 'false'}">
+         ${o.open === false ? 'Open' : 'Close'} registration</button></div>`,
+    ])
+  );
+  for (const b of $('adElectives').querySelectorAll('[data-save]')) {
+    b.onclick = () => updateOffering(b.dataset.save,
+      { capacity: Number($('adElectives').querySelector(`[data-cap="${b.dataset.save}"]`).value) });
+  }
+  for (const b of $('adElectives').querySelectorAll('[data-toggle]')) {
+    b.onclick = () => updateOffering(b.dataset.toggle, { open: b.dataset.open === 'true' });
+  }
+}
+
+async function updateOffering(id, body) {
+  try {
+    const o = await api(`/api/offerings/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+    toast(`${o.title} updated${o.promoted?.length ? ` — ${o.promoted.length} student(s) moved off the waitlist` : ''}.`);
+    loadAdmin();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+const ROLE_LABELS = { student: 'Student', lecturer: 'Lecturer', maintenance: 'Maintenance', 'admin-staff': 'Admin staff', sysadmin: 'Sysadmin' };
+
+async function loadAdminUsers() {
+  try {
+    const users = await api('/api/auth/users');
+    $('adUsers').innerHTML = table(
+      ['Name', 'Username', 'Roles', 'Status', ''],
+      users.map((u) => [
+        `${esc(u.name)}${u.studentId ? `<br><small>${esc(u.studentId)}</small>` : ''}`,
+        `<code>${esc(u.username)}</code>`,
+        `<div class="role-boxes">${Object.keys(ROLE_LABELS).map((r) =>
+          `<label><input type="checkbox" data-user="${esc(u.id)}" data-role="${r}" ${u.roles.includes(r) ? 'checked' : ''}>
+             ${ROLE_LABELS[r]}</label>`).join('')}</div>`,
+        u.disabled ? pill('Disabled', 'bad') : pill('Active', 'ok'),
+        `<div class="actions"><button class="mini" data-saveroles="${esc(u.id)}">Save roles</button>
+         <button class="mini ${u.disabled ? 'ok' : 'bad'}" data-disable="${esc(u.id)}" data-to="${!u.disabled}">
+           ${u.disabled ? 'Enable' : 'Disable'}</button></div>`,
+      ])
+    );
+    for (const b of $('adUsers').querySelectorAll('[data-saveroles]')) {
+      b.onclick = () => {
+        const roles = [...$('adUsers').querySelectorAll(`[data-user="${b.dataset.saveroles}"]:checked`)].map((c) => c.dataset.role);
+        updateUser(b.dataset.saveroles, { roles });
+      };
+    }
+    for (const b of $('adUsers').querySelectorAll('[data-disable]')) {
+      b.onclick = () => updateUser(b.dataset.disable, { disabled: b.dataset.to === 'true' });
+    }
+  } catch (err) { say('adUserMsg', err.message, 'bad'); }
+}
+
+async function updateUser(id, body) {
+  try {
+    const u = await api(`/api/auth/users/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+    toast(`${u.username} updated.`);
+    loadAdminUsers();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+$('adNewUser').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const body = {
+    name: $('nuName').value.trim(), username: $('nuUser').value.trim().toLowerCase(),
+    password: $('nuPass').value, roles: [$('nuRole').value],
+  };
+  if (body.name.length < 2 || !body.username || body.password.length < 6) {
+    return say('adUserMsg', 'Give a name, a username and a password of at least 6 characters.', 'bad');
+  }
+  try {
+    const u = await api('/api/auth/register', { method: 'POST', body });
+    $('adNewUser').reset();
+    $('adUserMsg').innerHTML = '';
+    toast(`Account ${u.username} created as ${ROLE_LABELS[u.roles[0]]}.`);
+    loadAdminUsers();
+  } catch (err) { say('adUserMsg', err.message, 'bad'); }
+};
+
+const ordinal = (n) => ['', '1st', '2nd', '3rd', '4th', '5th'][n] ?? `${n}th`;
+
+async function loadMyEnrolments() {
+  try {
+    const rows = await api('/api/enrolments/me');
+    $('myEnrol').innerHTML = rows.length ? table(
+      ['Ref', 'Elective', 'Student', 'Year', 'Payment ref', 'Documents', ''],
+      rows.map((e) => {
+        const r = e.registration ?? {};
+        return [
+          `<code>${esc(e.id)}</code>`, esc(e.offeringId),
+          r.fullName ? `${esc(r.fullName)}<br><small>${esc(r.email)} · ${esc(r.phone)}</small>` : '—',
+          r.year ? `${ordinal(r.year)} · ${esc(r.studentType)}` : '—',
+          esc(r.payment?.reference ?? '—'),
+          r.drugTestReportId
+            ? `<button class="mini" data-doc="${esc(r.payment.receiptId)}">Receipt</button>
+               <button class="mini" data-doc="${esc(r.drugTestReportId)}">Drug test</button>` : '—',
+          `<button class="mini" data-withdraw="${e.id}">Withdraw</button>`,
+        ];
+      })
+    ) : '<div class="empty">None yet. Choose an elective above to register.</div>';
+    for (const btn of $('myEnrol').querySelectorAll('[data-doc]')) {
+      btn.onclick = () => viewDocument(btn.dataset.doc);
+    }
+    for (const btn of $('myEnrol').querySelectorAll('[data-withdraw]')) {
+      btn.onclick = async () => {
+        if (!confirm('Withdraw from this elective? Your seat will go to the next student.')) return;
+        const out = await api(`/api/enrolments/${btn.dataset.withdraw}`, { method: 'DELETE' });
+        say('enrolMsg', out.promoted
+          ? 'Withdrawn. The freed seat went to the first waitlisted student.'
+          : 'Withdrawn. The seat is free again.', 'ok');
+        loadOfferings();
+      };
+    }
+  } catch { /* not a student account */ }
+}
+
+// ---- attendance -----------------------------------------------------
+// Students see their own percentages; lecturers and staff take attendance.
+async function loadAttendance() {
+  const teaching = hasAnyRole(TEACHING_ROLES);
+  $('attendTitle').textContent = teaching ? 'Attendance' : 'My attendance';
+  if (teaching) return loadTakeAttendance();
+  const sid = me?.studentId;
+  if (!sid) return $('attendOut').innerHTML = '<div class="empty">This account has no student number.</div>';
+  try {
+    const s = await api(`/api/attendance/students/${sid}/summary`);
+    $('attendOut').innerHTML = s.modules.length ? table(
+      ['Module', 'Attended', 'Held', 'Percentage', 'Required', ''],
+      s.modules.map((m) => [
+        esc(m.moduleCode), m.attended, m.held, `<b>${m.percentage}%</b>`,
+        `${m.threshold}%${m.medical ? '<br><small>medical report accepted</small>' : ''}`,
+        m.atRisk ? pill(`Below ${m.threshold}%`, 'bad') : pill('Eligible', 'ok'),
+      ])
+    ) : '<div class="empty">No classes recorded yet.</div>';
+
+    const keep = $('medModule').value;
+    $('medModule').innerHTML = '<option value="">All my modules</option>' +
+      s.modules.map((m) => `<option value="${esc(m.moduleCode)}">${esc(m.moduleCode)}</option>`).join('');
+    $('medModule').value = keep;
+    const MED = { PENDING: ['Waiting for review', 'warn'], APPROVED: ['Accepted — 80% applies', 'ok'], REJECTED: ['Not accepted', 'bad'] };
+    const reports = [...(s.medicalReports ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    $('medMine').innerHTML = reports.length ? table(['Ref', 'Covers', 'Dates', 'Sent', 'Status'], reports.map((r) => [
+      `<code>${esc(r.id)}</code>`, esc(r.moduleCode ?? 'All modules'),
+      r.from || r.to ? `${esc(r.from ?? '…')} to ${esc(r.to ?? '…')}` : '—', when(r.createdAt),
+      `<span class="pill ${MED[r.status]?.[1] ?? ''}">${esc(MED[r.status]?.[0] ?? r.status)}</span>` +
+        (r.review?.reason ? `<br><small>${esc(r.review.reason)}</small>` : ''),
+    ])) : '';
+  } catch (err) { $('attendOut').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+$('medForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const file = $('medFile').files[0];
+  const from = $('medFrom').value || null, to = $('medTo').value || null;
+  if (!file) return say('medMsg', 'Attach your medical report.', 'bad');
+  if (file.size > MAX_FILE) return say('medMsg', `The file is ${(file.size / 1048576).toFixed(1)} MB; the limit is 2 MB.`, 'bad');
+  if (from && to && to < from) return say('medMsg', '"Until" is before "Ill from".', 'bad');
+  $('medBtn').disabled = true;
+  try {
+    const documentId = await uploadPrivate(file, `MED:${me.studentId}`);
+    const r = await api('/api/attendance/medical', { method: 'POST', body: {
+      documentId, moduleCode: $('medModule').value || null, from, to, note: $('medNote').value.trim() || null } });
+    say('medMsg', `Sent as ${r.id}. The administration will check it and you will get a message in your Inbox.`, 'ok');
+    $('medForm').reset(); showFile('medFile', 'medFileName');
+    loadAttendance();
+  } catch (err) {
+    say('medMsg', err.message, 'bad');
+  } finally { $('medBtn').disabled = false; }
+};
+
+let roster = [];
+async function loadTakeAttendance() {
+  if (!$('atDate').value) $('atDate').value = new Date().toISOString().slice(0, 10);
+  try {
+    const [modules, students] = await Promise.all([api('/api/modules'), api('/api/students')]);
+    const keep = $('atModule').value;
+    $('atModule').innerHTML = modules
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map((m) => `<option value="${esc(m.code)}">${esc(m.code)} — ${esc(m.title)}</option>`).join('');
+    if (keep) $('atModule').value = keep;
+    roster = students.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    $('atRoster').innerHTML = roster.length
+      ? `<div class="roster">${roster.map((s) => `<label><input type="checkbox" data-sid="${esc(s.studentId)}" checked>
+           <span>${esc(s.name)}<small>${esc(s.studentId)}${s.programme ? ' · ' + esc(s.programme) : ''}</small></span></label>`).join('')}</div>`
+      : '<div class="empty">No students yet. Students appear here once they sign up or the office adds them.</div>';
+    updateAtCount();
+    for (const c of $('atRoster').querySelectorAll('input')) c.onchange = updateAtCount;
+  } catch (err) { $('atRoster').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+  loadAtRisk();
+}
+function updateAtCount() {
+  const all = $('atRoster').querySelectorAll('input');
+  const present = [...all].filter((c) => c.checked).length;
+  $('atCount').textContent = all.length ? `${present} present · ${all.length - present} absent` : '';
+}
+$('atAll').onclick = () => { for (const c of $('atRoster').querySelectorAll('input')) c.checked = true; updateAtCount(); };
+$('atNone').onclick = () => { for (const c of $('atRoster').querySelectorAll('input')) c.checked = false; updateAtCount(); };
+$('atForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const marks = [...$('atRoster').querySelectorAll('input')].map((c) => ({ studentId: c.dataset.sid, present: c.checked }));
+  if (!marks.length) return say('atMsg', 'There are no students to mark.', 'bad');
+  if (!$('atDate').value) return say('atMsg', 'Choose the date of the class.', 'bad');
+  $('atBtn').disabled = true;
+  try {
+    const session = await api('/api/attendance/sessions', { method: 'POST', body: { moduleCode: $('atModule').value, date: $('atDate').value } });
+    await api(`/api/attendance/sessions/${session.id}/marks`, { method: 'POST', body: { marks } });
+    const absent = marks.filter((m) => !m.present).length;
+    say('atMsg', `Saved ${marks.length} marks for ${$('atModule').value} on ${$('atDate').value} (${absent} absent).`, 'ok');
+    toast('Attendance saved.');
+    setTimeout(loadAtRisk, 500);
+  } catch (err) { say('atMsg', err.message, 'bad'); }
+  finally { $('atBtn').disabled = false; }
+};
+async function loadAtRisk() {
+  try {
+    const rows = await api('/api/attendance/at-risk');
+    const name = (sid) => roster.find((s) => s.studentId === sid)?.name ?? sid;
+    $('atRisk').innerHTML = rows.length ? table(['Student', 'Module', 'Attended', 'Percentage', 'Required'],
+      rows.sort((a, b) => a.percentage - b.percentage).map((r) => [
+        `${esc(name(r.studentId))}<br><small>${esc(r.studentId)}</small>`, esc(r.moduleCode),
+        `${r.attended} of ${r.held}`, pill(`${r.percentage}%`, 'bad'),
+        `${r.threshold}%${r.medical ? '<br><small>medical</small>' : ''}`]))
+      : '<div class="empty">Every student is above their requirement.</div>';
+  } catch (err) { $('atRisk').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+// ---- meter readings ---------------------------------------------------
+const HOSTEL_BLOCKS = ['RKA', 'RKB', 'NK', 'HA', 'HB', 'HC', 'HD', 'HE', 'HF', 'LH'];
+const OTHER_BLOCKS = ['Academic Block A', 'Academic Block B', 'Library', 'Mess Hall'];
+for (const el of document.querySelectorAll('.block-select')) {
+  el.innerHTML = [...HOSTEL_BLOCKS, ...OTHER_BLOCKS].map((b) => `<option>${esc(b)}</option>`).join('');
+}
+let meters = [];
+async function loadMeters() {
+  try {
+    meters = await api('/api/meters');
+    const keep = $('mrMeter').value;
+    $('mrMeter').innerHTML = meters.map((m) =>
+      `<option value="${esc(m.id)}">${esc(m.block)} — ${m.kind === 'water' ? 'Water' : 'Electricity'} (${esc(m.id)})</option>`).join('');
+    if (keep) $('mrMeter').value = keep;
+    await showMeterHistory();
+    const c = await api('/api/meters/stats/consumption');
+    const blocks = Object.entries(c.byBlock ?? {});
+    $('mrTotals').innerHTML = blocks.length ? table(['Block', 'Electricity (kWh)', 'Water (litres)'],
+      blocks.map(([b, k]) => [esc(b), k.electricity.toLocaleString(), k.water.toLocaleString()]))
+      : '<div class="empty">No readings yet.</div>';
+  } catch (err) { $('mrHistory').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+async function showMeterHistory() {
+  const id = $('mrMeter').value;
+  if (!id) { $('mrHistory').innerHTML = '<div class="empty">No meters yet.</div>'; return; }
+  const meter = meters.find((m) => m.id === id);
+  const rows = await api(`/api/meters/${encodeURIComponent(id)}/readings`);
+  const last = rows[rows.length - 1];
+  $('mrLast').textContent = last ? `Last reading: ${Number(last.value).toLocaleString()} ${meter?.unit ?? ''} on ${when(last.readAt)}` : 'No readings yet for this meter.';
+  $('mrHistory').innerHTML = rows.length ? table(['Read at', 'Meter value', 'Used since last', 'Read by', ''],
+    rows.slice(-12).reverse().map((r) => [when(r.readAt), Number(r.value).toLocaleString(),
+      `${Number(r.consumption).toLocaleString()} ${esc(meter?.unit ?? '')}`, esc(r.readBy ?? '—'),
+      r.anomaly ? pill('Unusually high', 'bad') : '']))
+    : '<div class="empty">No readings for this meter yet.</div>';
+}
+$('mrMeter').onchange = () => showMeterHistory().catch((e) => toast(e.message, 'bad'));
+$('mrForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const value = Number($('mrValue').value);
+  if (!(value > 0)) return say('mrMsg', 'Enter the number shown on the meter.', 'bad');
+  $('mrBtn').disabled = true;
+  try {
+    const r = await api(`/api/meters/${encodeURIComponent($('mrMeter').value)}/readings`, { method: 'POST', body: { value } });
+    const unit = meters.find((m) => m.id === r.meterId)?.unit ?? '';
+    say('mrMsg', r.anomaly
+      ? `Saved. ${r.consumption.toLocaleString()} ${unit} used — far above the recent average. The estate section has been alerted.`
+      : `Saved. ${r.consumption.toLocaleString()} ${unit} used since the last reading.`, r.anomaly ? 'warn' : 'ok');
+    $('mrValue').value = '';
+    loadMeters();
+  } catch (err) { say('mrMsg', err.message, 'bad'); }
+  finally { $('mrBtn').disabled = false; }
+};
+$('mNewForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const kind = $('mnKind').value;
+  const body = { id: $('mnId').value.trim().toUpperCase(), block: $('mnBlock').value, kind, unit: kind === 'water' ? 'litres' : 'kWh' };
+  if (!/^[A-Z0-9-]{3,20}$/.test(body.id)) return toast('Meter ID: 3–20 letters, numbers or dashes.', 'bad');
+  try { await api('/api/meters', { method: 'POST', body }); toast(`Meter ${body.id} added.`); $('mnId').value = ''; loadMeters(); }
+  catch (err) { toast(err.message, 'bad'); }
+};
+
+// ---- campus life: hostel, library, mess, events -------------------------
+let cpane = 'hostel';
+const CAMPUS = { hostel: loadHostel, library: loadLibrary, mess: loadMess, events: loadEvents };
+function loadCampus() { showCpane(cpane); }
+function showCpane(name) {
+  cpane = name;
+  for (const p of Object.keys(CAMPUS)) $(`cp-${p}`).hidden = p !== name;
+  for (const b of document.querySelectorAll('[data-cpane]')) b.setAttribute('aria-selected', String(b.dataset.cpane === name));
+  CAMPUS[name]();
+}
+for (const b of document.querySelectorAll('[data-cpane]')) b.onclick = () => showCpane(b.dataset.cpane);
+
+async function loadHostel() {
+  try {
+    const [mine, occ] = await Promise.all([api('/api/hostel/allocations'), api('/api/hostel/occupancy')]);
+    const own = isStaffUser() ? mine.filter((a) => a.studentId === me?.studentId) : mine;
+    const active = own.find((a) => a.status === 'ACTIVE');
+    $('hsMine').innerHTML = active
+      ? `<div class="room-card"><div class="big">${esc(active.room ?? active.block)}</div>
+           <div><b>${esc(active.block)} hostel</b><br><span class="hint">Allocated ${when(active.createdAt)}</span></div></div>`
+      : `<div class="empty">${me?.studentId ? 'You have not been allocated a room yet. The warden allocates rooms at the start of the semester.' : 'Staff accounts have no room.'}</div>`;
+    const blocks = Object.entries(occ.byBlock).sort(([a], [b]) => HOSTEL_BLOCKS.indexOf(a) - HOSTEL_BLOCKS.indexOf(b));
+    $('hsOcc').innerHTML = table(['Hostel', 'Beds taken', ''], blocks.map(([b, v]) => [
+      `<b>${esc(b)}</b> <small>${['HC', 'HD', 'HF'].includes(b) ? 'girls' : 'boys'}</small>`,
+      `${v.occupied} of ${v.capacity}`,
+      `<div class="seatbar" style="width:160px"><i style="width:${Math.round(v.occupied / v.capacity * 100)}%"></i></div>`]));
+    $('hsBlock').innerHTML = '<option value="">Any</option>' + HOSTEL_BLOCKS.map((b) => `<option>${b}</option>`).join('');
+    if (isStaffUser()) await loadHostelStaff(mine);
+  } catch (err) { $('hsMine').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+async function loadHostelStaff(all) {
+  const students = await api('/api/students').catch(() => []);
+  const housed = new Set(all.filter((a) => a.status === 'ACTIVE').map((a) => a.studentId));
+  const name = (sid) => students.find((s) => s.studentId === sid)?.name ?? sid;
+  $('hsStudent').innerHTML = students.filter((s) => !housed.has(s.studentId))
+    .map((s) => `<option value="${esc(s.studentId)}">${esc(s.name)} — ${esc(s.studentId)}</option>`).join('')
+    || '<option value="">Every student has a room</option>';
+  const active = all.filter((a) => a.status === 'ACTIVE');
+  $('hsAll').innerHTML = active.length ? table(['Student', 'Hostel', 'Room', ''], active.map((a) => [
+    `${esc(name(a.studentId))}<br><small>${esc(a.studentId)}</small>`, esc(a.block), esc(a.room ?? '—'),
+    `<button class="mini bad" type="button" data-release="${esc(a.id)}">Release</button>`]))
+    : '<div class="empty">No rooms allocated yet.</div>';
+  for (const b of $('hsAll').querySelectorAll('[data-release]')) {
+    b.onclick = async () => {
+      if (!confirm('Release this room?')) return;
+      try { await api(`/api/hostel/allocations/${b.dataset.release}`, { method: 'DELETE' }); toast('Room released.'); loadHostel(); }
+      catch (err) { toast(err.message, 'bad'); }
+    };
+  }
+}
+$('hsForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (!$('hsStudent').value) return say('hsMsg', 'Choose a student.', 'bad');
+  try {
+    const a = await api('/api/hostel/allocations', { method: 'POST', body: {
+      studentId: $('hsStudent').value, gender: $('hsGender').value, year: Number($('hsYear').value),
+      preferredBlock: $('hsBlock').value || undefined } });
+    say('hsMsg', `Allocated room ${a.room} in ${a.block}.`, 'ok');
+    loadHostel();
+  } catch (err) { say('hsMsg', err.message, 'bad'); }
+};
+
+let lbTitles = [];
+async function loadLibrary() {
+  try {
+    lbTitles = await api('/api/library/titles');
+    renderTitles();
+    const mine = await api('/api/library/loans');
+    const current = mine.filter((l) => l.status === 'ON_LOAN');
+    const title = (id) => lbTitles.find((t) => t.id === id)?.title ?? id;
+    $('lbMine').innerHTML = current.length ? table(['Title', 'Due', ''], current.map((l) => [
+      esc(title(l.titleId)),
+      Date.parse(l.dueAt) < Date.now() ? pill(`Overdue since ${new Date(l.dueAt).toLocaleDateString()}`, 'bad') : when(l.dueAt),
+      `<button class="mini" type="button" data-return="${esc(l.id)}">Return</button>`]))
+      : '<div class="empty">You have no books on loan.</div>';
+    for (const b of $('lbMine').querySelectorAll('[data-return]')) {
+      b.onclick = async () => {
+        try { const r = await api(`/api/library/loans/${b.dataset.return}/return`, { method: 'POST' });
+          toast(r.overdue ? 'Returned (it was overdue).' : 'Returned. Thank you.'); loadLibrary(); }
+        catch (err) { toast(err.message, 'bad'); }
+      };
+    }
+    if (isStaffUser()) {
+      const overdue = await api('/api/library/loans/overdue');
+      $('lbOverdue').innerHTML = overdue.length ? table(['Title', 'Borrower', 'Due'], overdue.map((l) => [
+        esc(title(l.titleId)), esc(l.borrower), pill(new Date(l.dueAt).toLocaleDateString(), 'bad')]))
+        : '<div class="empty">No overdue loans.</div>';
+    }
+  } catch (err) { $('lbTitles').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+function renderTitles() {
+  const q = $('lbSearch').value.trim().toLowerCase();
+  const rows = lbTitles.filter((t) => !q || `${t.title} ${t.author}`.toLowerCase().includes(q));
+  $('lbTitles').innerHTML = rows.length ? table(['Title', 'Author', 'Available', ''], rows.map((t) => {
+    const free = t.copies - t.onLoan;
+    return [`<b>${esc(t.title)}</b>`, esc(t.author), free > 0 ? `${free} of ${t.copies}` : pill('All on loan', 'bad'),
+      free > 0 ? `<button class="mini ok" type="button" data-borrow="${esc(t.id)}">Borrow</button>` : ''];
+  })) : '<div class="empty">No titles match.</div>';
+  for (const b of $('lbTitles').querySelectorAll('[data-borrow]')) {
+    b.onclick = async () => {
+      try { const l = await api('/api/library/loans', { method: 'POST', body: { titleId: b.dataset.borrow } });
+        toast(`Borrowed — due ${new Date(l.dueAt).toLocaleDateString()}.`); loadLibrary(); }
+      catch (err) { toast(err.message, 'bad'); }
+    };
+  }
+}
+$('lbSearch').oninput = renderTitles;
+$('lbForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  try {
+    await api('/api/library/titles', { method: 'POST', body: { title: $('lbTitle').value, author: $('lbAuthor').value, copies: Number($('lbCopies').value) } });
+    toast('Title added.'); $('lbForm').reset(); loadLibrary();
+  } catch (err) { toast(err.message, 'bad'); }
+};
+
+const MEALS = { breakfast: 0, lunch: 1, dinner: 2 };
+async function loadMess() {
+  try {
+    const menus = (await api('/api/mess')).sort((a, b) => b.date.localeCompare(a.date) || MEALS[a.meal] - MEALS[b.meal]);
+    $('msMenus').innerHTML = menus.length ? table(['Date', 'Meal', 'Dishes'], menus.slice(0, 21).map((m) => [
+      new Date(m.date).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }),
+      `<b>${esc(m.meal[0].toUpperCase() + m.meal.slice(1))}</b>`, esc((m.items ?? []).join(', '))]))
+      : '<div class="empty">No menus published yet.</div>';
+    if (isStaffUser()) {
+      if (!$('msDate').value) $('msDate').value = new Date().toISOString().slice(0, 10);
+      const w = await api('/api/mess/wastage');
+      $('msWaste').innerHTML = `<div class="stats">${stat(w.meals, 'meals recorded')}${stat(w.uneatenPortions, 'portions not eaten', 'warn')}${stat(`${w.averagePercent}%`, 'average wasted')}</div>`;
+    }
+  } catch (err) { $('msMenus').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+$('msForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const items = $('msDishes').value.split(',').map((d) => d.trim()).filter(Boolean);
+  if (!$('msDate').value || !items.length) return toast('Give the date and at least one dish.', 'bad');
+  try {
+    await api('/api/mess', { method: 'POST', body: { date: $('msDate').value, meal: $('msMeal').value, items,
+      cateredFor: Number($('msCatered').value || 0), served: Number($('msServed').value || 0) } });
+    toast('Menu published.'); $('msDishes').value = ''; loadMess();
+  } catch (err) { toast(err.message, 'bad'); }
+};
+
+/** Asks for a short reason in a dialog. Resolves to the text, or null if cancelled. */
+function askReason({ title, who = '', label = 'Reason', placeholder = '', confirmText = 'Confirm', danger = true }) {
+  return new Promise((resolve) => {
+    const dlg = $('reasonDlg');
+    $('reasonTitle').textContent = title;
+    $('reasonWho').textContent = who;
+    $('reasonLabel').textContent = label;
+    $('reasonText').value = '';
+    $('reasonText').placeholder = placeholder;
+    $('reasonOk').textContent = confirmText;
+    $('reasonOk').classList.toggle('danger', danger);
+    dlg.returnValue = '';
+    dlg.onclose = () => {
+      if (dlg.returnValue !== 'confirm') return resolve(null);
+      const text = $('reasonText').value.trim();
+      if (text.length < 3) { toast('Please give a short reason.', 'bad'); return resolve(null); }
+      resolve(text);
+    };
+    dlg.showModal();
+    $('reasonText').focus();
+  });
+}
+
+const EV_STATUS = { PENDING: ['Waiting for approval', 'warn'], APPROVED: ['Published', 'ok'], REJECTED: ['Not approved', 'bad'],
+  CANCELLED: ['Cancelled', ''], REMOVED: ['Taken down', 'bad'] };
+const evStatusPill = (e) => {
+  const [label, kind] = EV_STATUS[e.status ?? 'APPROVED'] ?? [e.status, ''];
+  const why = e.status === 'REMOVED' ? e.closedReason : e.status === 'REJECTED' ? e.review?.reason : null;
+  return `<span class="pill ${kind}">${esc(label)}</span>${why ? `<br><small>${esc(why)}</small>` : ''}`;
+};
+const byLine = (e) => e.kind === 'student'
+  ? `Student-organised · by ${esc(e.organiser?.username ?? 'a student')}`
+  : `<span class="pill ok" style="font-size:11px">Official</span> ${esc(e.club ?? '')}`;
+
+async function loadEvents() {
+  const staff = isStaffUser();
+  $('evFormTitle').textContent = staff ? 'Publish an event' : 'Propose an event';
+  $('evFormHint').textContent = staff
+    ? 'Staff events are published straight away and marked official.'
+    : 'A friendly match, a study group, a club meet-up. The administration checks it first; once approved it appears above for everyone. You can have up to 3 waiting at once.';
+  $('evBtn').textContent = staff ? 'Publish event' : 'Send for approval';
+  $('evCap').min = staff ? 0 : 1;
+  $('evCap').max = staff ? 5000 : 50;
+  $('evCapHint').textContent = staff ? '(0 = unlimited)' : '(1 to 50)';
+  try {
+    const [events, mine, organised] = await Promise.all([
+      api('/api/events'), api('/api/events/mine'), api('/api/events?organised=mine'),
+    ]);
+    const upcoming = events.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    $('evList').innerHTML = upcoming.length ? table(['Event', 'When', 'Where', 'Places', ''], upcoming.map((e) => {
+      const full = e.capacity > 0 && e.registered >= e.capacity;
+      const going = mine.includes(e.id);
+      const own = e.organiser?.id && e.organiser.id === me?.id;
+      return [`<b>${esc(e.title)}</b><br><small>${byLine(e)}</small>${e.description ? `<br><small>${esc(e.description)}</small>` : ''}`,
+        when(e.startsAt), esc(e.venue ?? '—'),
+        e.capacity > 0 ? `${e.registered} of ${e.capacity}` : `${e.registered} going`,
+        `<div class="actions">${going ? pill('You are going', 'ok')
+          : full ? pill('Full', 'bad') : `<button class="mini ok" type="button" data-join="${esc(e.id)}">Register</button>`}
+         ${staff ? `<button class="mini bad" type="button" data-remove="${esc(e.id)}">Take down</button>`
+           : own ? '' : `<button class="mini" type="button" data-report="${esc(e.id)}">Report</button>`}</div>`];
+    })) : '<div class="empty">No events published yet.</div>';
+
+    $('evMine').innerHTML = organised.length ? table(['Event', 'When', 'Status', ''],
+      organised.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((e) => [
+        `<b>${esc(e.title)}</b><br><small>${esc(e.venue ?? '')}${e.capacity ? ` · ${e.registered} of ${e.capacity} places taken` : ''}</small>`,
+        when(e.startsAt), evStatusPill(e),
+        ['PENDING', 'APPROVED', 'REJECTED'].includes(e.status ?? 'APPROVED')
+          ? `<button class="mini bad" type="button" data-cancel="${esc(e.id)}">Cancel</button>` : '',
+      ])) : '<div class="empty">You have not organised any events. Propose one with the form above.</div>';
+
+    const title = (id) => [...upcoming, ...organised].find((e) => e.id === id)?.title ?? id;
+    for (const b of $('evList').querySelectorAll('[data-join]')) {
+      b.onclick = async () => {
+        try { await api(`/api/events/${b.dataset.join}/register`, { method: 'POST' }); toast('You are registered.'); loadEvents(); }
+        catch (err) { toast(err.message, 'bad'); }
+      };
+    }
+    for (const b of $('evList').querySelectorAll('[data-report]')) {
+      b.onclick = async () => {
+        const reason = await askReason({ title: 'Report this event', who: title(b.dataset.report), label: 'What is wrong with it?',
+          placeholder: 'e.g. Not a real event, offensive title', confirmText: 'Send report' });
+        if (!reason) return;
+        try {
+          await api(`/api/events/${b.dataset.report}/report`, { method: 'POST', body: { reason } });
+          toast('Thank you. The administration will look at it.');
+        } catch (err) { toast(err.message, 'bad'); }
+      };
+    }
+    for (const b of $('evList').querySelectorAll('[data-remove]')) {
+      b.onclick = () => takeDownEvent(b.dataset.remove, title(b.dataset.remove), loadEvents);
+    }
+    for (const b of $('evMine').querySelectorAll('[data-cancel]')) {
+      b.onclick = async () => {
+        if (!confirm(`Cancel "${title(b.dataset.cancel)}"? Anyone registered will no longer see it.`)) return;
+        try { await api(`/api/events/${b.dataset.cancel}`, { method: 'DELETE' }); toast('Event cancelled.'); loadEvents(); }
+        catch (err) { toast(err.message, 'bad'); }
+      };
+    }
+  } catch (err) { $('evList').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+/** Staff take an event down: kept on record, the organiser is told why. */
+async function takeDownEvent(id, title, then) {
+  const reason = await askReason({ title: 'Take down this event', who: title, label: 'Reason (sent to the organiser)',
+    placeholder: 'e.g. Clashes with the examination timetable', confirmText: 'Take down' });
+  if (!reason) return;
+  try { await api(`/api/events/${id}`, { method: 'DELETE', body: { reason } }); toast('Event taken down.'); then(); }
+  catch (err) { toast(err.message, 'bad'); }
+}
+
+$('evForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const staff = isStaffUser();
+  const body = { title: $('evTitle').value.trim(), club: $('evClub').value.trim() || null, venue: $('evVenue').value.trim() || null,
+    description: $('evDesc').value.trim() || null,
+    startsAt: $('evWhen').value ? new Date($('evWhen').value).toISOString() : '', capacity: Number($('evCap').value || 0) };
+  const problems = [];
+  if (body.title.length < 3) problems.push('a title');
+  if (staff && !body.club) problems.push('the club or organiser');
+  if (!body.startsAt) problems.push('the date and time');
+  else if (Date.parse(body.startsAt) <= Date.now()) problems.push('a date in the future');
+  if (!staff && (body.capacity < 1 || body.capacity > 50)) problems.push('a number of places from 1 to 50');
+  if (problems.length) return say('evMsg', `Please give ${problems.join(', ')}.`, 'bad');
+  $('evBtn').disabled = true;
+  try {
+    const made = await api('/api/events', { method: 'POST', body });
+    say('evMsg', made.status === 'APPROVED' ? 'Published.'
+      : `Sent for approval as ${made.id}. You will get a message in your Inbox when it has been checked.`, 'ok');
+    $('evForm').reset(); $('evCap').value = staff ? 0 : 20;
+    loadEvents();
+  } catch (err) { say('evMsg', err.message, 'bad'); }
+  finally { $('evBtn').disabled = false; }
+};
+
+// ---- feedback ---------------------------------------------------------
+const FB_STATUS = { OPEN: ['Open', 'warn'], UNDER_REVIEW: ['Under review', ''], RESOLVED: ['Resolved', 'ok'], CLOSED: ['Closed', ''] };
+const fbPill = (s) => pill(...(FB_STATUS[s] ?? [s, '']));
+async function loadFeedback() {
+  try {
+    const mine = await api('/api/feedback?mine=true');
+    $('fbMine').innerHTML = mine.length ? table(['Subject', 'Sent', 'Status', 'Response'], mine
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((f) => [
+        `<b>${esc(f.subject)}</b><br><small>${esc(f.category)}</small>`, when(f.createdAt), fbPill(f.status), esc(f.response ?? '—')]))
+      : '<div class="empty">Nothing sent yet. Anonymous feedback is not listed here.</div>';
+    if (isStaffUser()) await loadFeedbackStaff();
+  } catch (err) { $('fbMine').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+async function loadFeedbackStaff() {
+  const status = $('fbStatusF').value;
+  const all = await api(`/api/feedback${status ? `?status=${status}` : ''}`);
+  $('fbAll').innerHTML = all.length ? table(['Feedback', 'From', 'Status', 'Respond'], all
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((f) => [
+      `<b>${esc(f.subject)}</b> <small>${esc(f.category)}</small><br>${esc(f.body)}`,
+      f.anonymous ? pill('Anonymous') : esc(f.submittedByName ?? f.submittedBy ?? '—'),
+      fbPill(f.status),
+      `<div style="min-width:220px"><select data-fbs="${esc(f.id)}">${Object.entries(FB_STATUS).map(([k, [l]]) =>
+         `<option value="${k}" ${k === f.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
+       <input data-fbr="${esc(f.id)}" placeholder="Reply to the student" value="${esc(f.response ?? '')}" style="margin-top:6px">
+       <button class="mini" type="button" data-fbsave="${esc(f.id)}" style="margin-top:6px">Save</button></div>`]))
+    : '<div class="empty">Nothing with this status.</div>';
+  for (const b of $('fbAll').querySelectorAll('[data-fbsave]')) {
+    b.onclick = async () => {
+      const id = b.dataset.fbsave;
+      try {
+        await api(`/api/feedback/${id}/status`, { method: 'PATCH', body: {
+          status: $('fbAll').querySelector(`[data-fbs="${id}"]`).value,
+          response: $('fbAll').querySelector(`[data-fbr="${id}"]`).value.trim() || null } });
+        toast('Feedback updated.'); loadFeedback();
+      } catch (err) { toast(err.message, 'bad'); }
+    };
+  }
+}
+$('fbStatusF').onchange = () => loadFeedbackStaff().catch((e) => toast(e.message, 'bad'));
+$('fbForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const body = { category: $('fbCat').value, subject: $('fbSubject').value.trim(), body: $('fbBody').value.trim(), anonymous: $('fbAnon').checked };
+  if (body.subject.length < 3 || body.body.length < 5) return say('fbMsg', 'Give a subject and a few words of detail.', 'bad');
+  try {
+    await api('/api/feedback', { method: 'POST', body });
+    say('fbMsg', body.anonymous ? 'Sent anonymously. Thank you.' : 'Sent. You can follow it below.', 'ok');
+    $('fbForm').reset(); loadFeedback();
+  } catch (err) { say('fbMsg', err.message, 'bad'); }
+};
+
+// ---- inbox --------------------------------------------------------------
+async function refreshInboxBadge() {
+  try {
+    const unread = (await api('/api/notifications/mine')).filter((n) => !n.readAt).length;
+    const tab = [...$('tabs').children].find((b) => b.dataset.tab === 'inbox');
+    if (!tab) return;
+    tab.querySelector('.nav-badge')?.remove();
+    if (unread) tab.insertAdjacentHTML('beforeend', `<span class="nav-badge" aria-label="${unread} unread">${unread}</span>`);
+  } catch { /* the inbox is optional */ }
+}
+async function loadInbox() {
+  try {
+    const items = await api('/api/notifications/mine');
+    $('inList').innerHTML = items.length ? items.map((n) => `
+      <div class="msg-row ${n.readAt ? 'read' : ''}" data-ntf="${esc(n.id)}" role="button" tabindex="0">
+        <span class="dot" aria-hidden="true"></span>
+        <div><b>${esc(n.subject)}</b><br>${esc(n.body ?? '')}<br><small>${when(n.createdAt)}</small></div>
+      </div>`).join('') : '<div class="empty">No messages.</div>';
+    for (const row of $('inList').querySelectorAll('[data-ntf]')) {
+      const open = async () => {
+        if (row.classList.contains('read')) return;
+        try { await api(`/api/notifications/${row.dataset.ntf}/read`, { method: 'PATCH' }); row.classList.add('read'); refreshInboxBadge(); }
+        catch (err) { toast(err.message, 'bad'); }
+      };
+      row.onclick = open;
+      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    }
+  } catch (err) { $('inList').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+// ---- analytics ------------------------------------------------------
+async function loadAnalytics() {
+  try {
+    const d = await api('/api/analytics/dashboard');
+    const f = d.faults ?? {};
+    $('anStats').innerHTML = [
+      stat(d.eventsProcessed, 'events processed'),
+      stat(f.faultsReported ?? 0, 'faults reported'),
+      stat(hours(f.meanResolutionHours), 'mean time to repair'),
+      stat(f.slaCompliancePercent == null ? '—' : `${f.slaCompliancePercent}%`, 'within SLA'),
+    ].join('');
+
+    const u = d.utilities ?? {};
+    const blocks = Object.entries(u.byBlock ?? {});
+    $('anUtil').innerHTML = blocks.length ? table(
+      ['Block', 'Electricity', 'Water', ''],
+      blocks.map(([block, kinds]) => [
+        esc(block), kinds.electricity ?? '—', kinds.water ?? '—',
+        (u.anomalies ?? []).some((a) => a.block === block)
+          ? '<span class="pill bad">abnormal reading</span>' : '',
+      ])
+    ) : '<div class="empty">No readings yet.</div>';
+
+    const a = d.attendance ?? {};
+    $('anAttend').innerHTML = (a.atRisk ?? []).length ? table(
+      ['Student', 'Module', 'Sessions', 'Percentage', 'Required'],
+      a.atRisk.map((r) => [esc(r.studentId), esc(r.moduleCode), r.sessions, `${r.percentage}%`, `${r.threshold ?? a.threshold}%`])
+    ) : '<div class="empty">No student is below their requirement.</div>';
+  } catch (err) { $('anStats').innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+}
+
+// ---- platform -------------------------------------------------------
+async function loadStack() {
+  try {
+    const services = await (await fetch(`${GATEWAY}/stack`)).json();
+    $('stackOut').innerHTML = table(
+      ['Service', 'Address', 'Last heartbeat'],
+      services.map((s) => [
+        `<b>${esc(s.name)}</b>`, `<code>${esc(s.url)}</code>`, when(s.lastSeen),
+      ])
+    ) + `<p class="hint" style="margin-top:12px">${services.length} services registered.</p>`;
+  } catch (err) { $('stackOut').innerHTML = `<div class="msg bad">Gateway unreachable: ${esc(err.message)}</div>`; }
+
+  try {
+    const events = await (await fetch(`${GATEWAY}/bus/events?limit=25`)).json();
+    $('eventsOut').innerHTML = events.length ? table(
+      ['Event', 'Published', 'Delivered to'],
+      [...events].reverse().map((e) => [
+        `<code>${esc(e.type)}</code>`, when(e.publishedAt),
+        esc((e.deliveredTo ?? []).join(', ') || '—'),
+      ])
+    ) : '<div class="empty">No events yet.</div>';
+  } catch {
+    $('eventsOut').innerHTML = '<div class="empty">The journal is served by the registry, which is not reachable from here.</div>';
+  }
+}
+
+// ---- small helpers --------------------------------------------------
+function table(head, rows) {
+  // data-label lets each cell carry its column name when phones stack rows into cards.
+  return `<div class="table-wrap"><table><thead><tr>${
+    head.map((h) => `<th scope="col">${h}</th>`).join('')
+  }</tr></thead><tbody>${
+    rows.map((r) => `<tr>${r.map((c, i) => `<td data-label="${esc(head[i] ?? '')}"><div>${c}</div></td>`).join('')}</tr>`).join('')
+  }</tbody></table></div>`;
+}
+const stat = (value, label, kind = '') => `<div class="stat ${kind}"><b>${value}</b><span>${label}</span></div>`;
+/** A duration in hours, shown in whatever unit makes it readable. */
+const hours = (h) =>
+  h == null ? '—'
+  : h >= 24 ? `${(h / 24).toFixed(1)}d`
+  : h >= 1 ? `${h.toFixed(1)}h`
+  : h * 60 >= 1 ? `${Math.round(h * 60)}m`
+  : `${Math.max(1, Math.round(h * 3600))}s`;
+/** Status codes such as IN_PROGRESS read as "In progress". */
+const human = (t) => (/^[A-Z_]+$/.test(String(t)) ? String(t).charAt(0) + String(t).slice(1).toLowerCase().replace(/_/g, ' ') : t);
+const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(human(text))}</span>`;
+
+renderTabs();
+show('login'); // the default page: sign in
+</script>
+</body>
+</html>

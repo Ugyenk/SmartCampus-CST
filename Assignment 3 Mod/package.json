@@ -1,0 +1,29 @@
+{
+  "name": "smartcampus-cst",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SmartCampus CST — campus management platform for the College of Science and Technology, RUB",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/start-all.js",
+    "start:one": "node src/run.js",
+    "start:python": "node src/start-python.js",
+    "health": "node src/health-check.js",
+    "seed": "node src/seed.js",
+    "test": "node --test test/*.test.js",
+    "demo": "node src/demo.js",
+    "fn": "node functions/invoke.js",
+    "compose:up": "docker compose -f infra/docker-compose.yml up -d",
+    "compose:down": "docker compose -f infra/docker-compose.yml down",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/bebas-neue": "^5.3.0",
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
+  }
+}
